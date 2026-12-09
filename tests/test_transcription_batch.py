@@ -41,7 +41,11 @@ def test_batch_stops_at_first_incomplete_pair_and_preserves_budget(tmp_path, mon
     assert not (output / "works/score_003").exists()
 
 
-def test_report_distinguishes_saved_usage_from_missing_stages(tmp_path):
+@pytest.mark.parametrize(
+    ("usage", "expected_usage"),
+    [(None, "No API token usage was recorded"), ({"output_tokens": 212}, "212 output tokens")],
+)
+def test_report_distinguishes_saved_usage_from_missing_stages(tmp_path, usage, expected_usage):
     pdf = tmp_path / "example.pdf"
     pdf.write_bytes(b"%PDF-example")
     plan = runner.make_plan([pdf], runner.budget_cents("20"))
@@ -64,7 +68,7 @@ def test_report_distinguishes_saved_usage_from_missing_stages(tmp_path):
         "budget_exhausted": True,
         "elapsed_seconds": 82,
         "cost_estimate_usd": "3.041",
-        "usage": {"output_tokens": 212},
+        "usage": usage,
     }
     data = json.dumps(provenance).encode()
     provenance_path = stage / "stage_provenance.json"
@@ -81,7 +85,7 @@ def test_report_distinguishes_saved_usage_from_missing_stages(tmp_path):
     result = report.build_report(tmp_path)
     assert "0/1 scores finished both passes" in result
     assert "budget limit reached, 1m 22s | No saved result | $3.04 (partial)" in result
-    assert "212 output tokens" in result
+    assert expected_usage in result
     provenance_path.write_bytes(data + b"\n")
     with pytest.raises(ValueError, match="Saved stage artifact changed"):
         report.build_report(tmp_path)

@@ -198,12 +198,18 @@ def build_report(batch: Path) -> str:
         if estimates
         else "**No saved API cost estimate yet**"
     )
-    input_tokens = sum(stage.get("usage", {}).get("input_tokens", 0) for stage in saved)
+    recorded_usage = [stage["usage"] for stage in saved if stage.get("usage") is not None]
+    input_tokens = sum(usage.get("input_tokens", 0) for usage in recorded_usage)
     cached = sum(
-        stage.get("usage", {}).get("input_tokens_details", {}).get("cached_tokens", 0)
-        for stage in saved
+        usage.get("input_tokens_details", {}).get("cached_tokens", 0) for usage in recorded_usage
     )
-    output_tokens = sum(stage.get("usage", {}).get("output_tokens", 0) for stage in saved)
+    output_tokens = sum(usage.get("output_tokens", 0) for usage in recorded_usage)
+    usage_summary = (
+        f"They recorded {input_tokens:,} input tokens ({cached:,} cached) and "
+        f"{output_tokens:,} output tokens."
+        if recorded_usage
+        else "No API token usage was recorded."
+    )
     duration = sum(stage["elapsed_seconds"] for stage in saved)
     return "\n".join(
         [
@@ -214,8 +220,7 @@ def build_report(batch: Path) -> str:
             f"{cost_summary} against a ${text(ceiling)} batch ceiling. "
             "Costs are estimates from saved stages and may be partial during or after "
             "an interruption.",
-            f"Saved model stages took {clock(duration)} in total. They recorded {input_tokens:,} "
-            f"input tokens ({cached:,} cached) and {output_tokens:,} output tokens.",
+            f"Saved model stages took {clock(duration)} in total. {usage_summary}",
             "",
             "| Score | Result | Author | Independent reader | API estimate |",
             "| --- | --- | --- | --- | ---: |",
