@@ -3,7 +3,27 @@
 Goal: finish the 100-melody collection through assisted transcription and human
 musical review. A complete, source-checked score is the unit of delivery.
 
-Current review checkpoint — November 18, 2026: **seven reviewed editions and fifteen
+## Rumichaca reference update · December 22, 2026
+
+The [collection handoff](COLLECTION_HANDOFF_20261222.md) summarizes the queue,
+pilot results and listening examples.
+
+Use **revision 11** for new comparisons with the approved performing edition.
+Juan approved leaving bar 1 unlabelled, starting C7 on beat one of bar 6 and
+using F in bars 30–32. The melody and the D.C. remain unchanged. The full route
+is 1–29, 2–28, 30–45 twice, 1–28, then 30–45. The downbeat choice and the
+reading of the damaged return are editorial decisions.
+
+The private reference is `out/eval/references/rumichaca_r11_20261222_v1/`.
+Use its ABC for edition agreement. Revision 10 stays in
+`reviewed_six_20261028_v1` for reproducing the original comparison. Its source
+audit and scores remain tied to that snapshot. New source claims require
+separate evidence. See the [conventions](FORM_NOTATION.md#chord-placement)
+and [listening pass](EDITORIAL_TRANSCRIPTION_PROTOCOL.md#listening-pass).
+
+## Earlier checkpoints
+
+Review checkpoint of November 18, 2026 · **seven reviewed editions and fifteen
 drafts**, 22 prepared works. The three new [API pilot drafts](COLLECTION_API_PILOT_20261118.md)
 are Beatriz Eugenia, Fiesta de la montaña and Cúcuta 75. All previous review/history
 files are unchanged. Follow the [review plan](REVIEW_PLAN_20261118.md): La Chata,

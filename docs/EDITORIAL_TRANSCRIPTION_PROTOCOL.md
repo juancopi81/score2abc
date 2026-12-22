@@ -35,6 +35,25 @@ slurs, dynamics versus chord letters, and repeated phrases. Retain independent
 lower voices. Do not invent harmony in an unmarked bar or transfer Amalia's
 performance order to a different composition. Keep uncertain navigation explicit.
 
+## Listening pass
+
+Save a complete playable draft early, with provisional readings where needed.
+Apply the collection rules for [chord placement](FORM_NOTATION.md#chord-placement)
+and [ambiguous returns](FORM_NOTATION.md#ambiguous-dc-returns). Keep the first
+reading available for comparison.
+
+Listen through the full route rendered from the proposed ABC. Use a plain
+melody sound to check pitches, rhythm and holds, then add the written chords.
+Check every repeat, casilla, jump and final stop. Replay doubtful changes with
+the preceding and following bars, comparing plausible alternatives at the same
+tempo. When a passage sounds wrong, check the manuscript and the playback
+events before editing. A player error can sound like a transcription error.
+
+For each finding, log the written bar and visit, what was heard, the visible
+evidence, the adopted reading and any remaining doubt. Keep musical reasoning
+separate from source evidence. A listening pass may confirm the draft without
+changing a note. State explicitly if only event checks were possible.
+
 ## Review and delivery
 
 For new independent reviews, use the versioned
@@ -53,9 +72,16 @@ Agreement between model readers is not an accuracy score or human approval.
 Before delivery, validate rendering, bounded playback, section/repeat handling,
 and all exceptional measure lengths. Verify save/reopen and exact ABC export in
 a disposable copy. Preserve all prior source, canonical, experimental, and review
-artifacts. Install a replacement only for an untouched model draft whose saved
-revision and hash still match the snapshot. If Juan has edited it in the meantime,
-retain a separate proposal for reconciliation instead of overwriting his work.
+artifacts. Automatic draft replacement applies only to an untouched model
+draft whose saved revision and hash still match the snapshot. If Juan has
+edited it in the meantime, keep the proposal separate for reconciliation.
+
+For an already reviewed work, keep proposed musical changes separate until
+the musician explicitly approves them. Apply only those approved changes to
+the checked revision. Record the approver and the actual save actor, preserve
+the predecessor and review time, and verify the reopened score and export.
+Freeze the new performing reference separately. Keep older benchmark results
+paired with the exact editions they used.
 
 For tied chords and independent voices, inspect audible events as well as parsed
 note durations. A finite audio stream can still contain an unintended reattack.

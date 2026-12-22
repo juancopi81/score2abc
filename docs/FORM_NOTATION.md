@@ -46,6 +46,44 @@ and [jump/marker reference](https://handbook.musescore.org/notation/repeats/jump
 Boxed letters, Spanish explanatory text and hidden technical spans are collection
 choices, rather than requirements of those references.
 
+## Chord placement
+
+Treat chord symbols as a lead sheet. Preserve the harmonic changes the player
+needs. Leave voicing, strumming patterns, syncopation and optional passing chords
+to the performer.
+
+- Follow clear changes at their written beats, including changes within a bar.
+  When a bar has one symbol and its precise placement is ambiguous, put it on
+  **beat one**, even over a rest. A label drifting toward the middle of a bar
+  is weak evidence for a delayed change. Compare the same hand in nearby bars
+  and parallel phrases before deciding.
+- Expand a clear harmony ditto into the preceding chord label. Check the mark
+  against other dittos and distinguish it from an accidental or a repeat of the
+  music. Leave a genuinely unmarked bar unlabelled. A blank alone warrants
+  neither an inferred chord nor an explicit `N.C.` instruction.
+- Record any disputed onset and its alternative in the review notes. In
+  Rumichaca bar 6, the approved reading is `"C7"z ^F G2 G2`. The two-bar pairs
+  A7, Dm, C7 and F support beat one. The earlier Dm to C7 change on beat two
+  remains a plausible interpretation of the spacing.
+
+## Ambiguous D.C. returns
+
+Follow legible directions first, including an explicit Fine, Coda, repeat
+instruction or destination. Preserve any musician-approved exception. When
+only D.C. is clear, use this collection default for the proposed performance.
+
+1. Return to the beginning, including the introduction. Play through once
+   without taking internal repeats again.
+2. At alternate endings, take the casilla that leads onward, usually the second.
+   Skip the ending that sends the player back. Check both sides of the join.
+3. Finish at the written end without taking the jump again. A convincing cadence
+   alone does not establish a Fine. If the route breaks a phrase, flag the join
+   and record the best playable alternative for review.
+
+Record the legible text, uncertain text, chosen route and stopping bar separately.
+In Rumichaca the suffix after D.C. might read “todo”. The approved return plays
+bars 1–28 and 30–45. It skips the first casilla at 29 and continues into B.
+
 ## ABC and playback
 
 Ordinary ABC repeats may control a simple form without a header `P:` order.
