@@ -10,6 +10,8 @@
   Preserve the [historical implementation](EVALUATION.md#research-archive).
 - [x] Validate the edition against Tinta y Aire's renderer, playback and
   Spanish and English ABC downloads.
+- [x] Test a private Hugging Face dataset for 1.1.2. Verify a fresh download
+  against the sealed edition and rebuild Tinta y Aire from that download.
 
 ## Next
 

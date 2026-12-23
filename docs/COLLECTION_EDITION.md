@@ -4,8 +4,10 @@ Use `out/collection/latest/library/catalog.json` for local development. Resolve
 the symlink once at build start and record the edition name and catalog SHA-256.
 For a reproducible build pin the concrete directory. The first private 1.1
 release is `a_puno_y_letra_1_1`. Release `a_puno_y_letra_1_1_1` updates its
-composer identities and reference labels while retaining schema 1.1. Earlier
-releases and the live review desk remain independent.
+composer identities and reference labels while retaining schema 1.1. Release
+`a_puno_y_letra_1_1_2` revises five drafts and one source credit, preserving
+schema 1.1 and all seven approved ABCs. Earlier releases and the live review
+desk remain independent.
 
 ## Catalog 1.1
 
@@ -85,7 +87,7 @@ readings have different evidentiary status from hand-labelled source notes.
 ## Build a private edition
 
 Keep a private input directory with a catalog specification and the prepared
-source assets. The full 1.1.1 `library/catalog.json` is a working example.
+source assets. The full 1.1.2 `library/catalog.json` is a working example.
 Keep the original index, review sessions, musical arrangements and release
 notes in their original directories. They are historical materials. The
 generic builder makes a compact private listening index. It never changes
@@ -175,3 +177,40 @@ Choose a new output directory. Without `--private-preview`, the script requires
 in the verified catalog. In 1.1 all are pending. Record future clearance in
 a successor release. For a site or a dataset host, build only from a selected
 export and verify the exported file list. These commands never upload files.
+
+## Prepare and check a private Hugging Face dataset
+
+Use a sealed edition with `library/Credits.md`, the same PyArrow environment
+as the edition builder and a new directory outside the release. These commands
+run locally. The repository ID fills in the examples on the dataset card.
+
+```sh
+python3.11 scripts/export_private_dataset.py "$EDITION" "$NEW_DIR" ../tinta-y-aire \
+  --repo-id "$OWNER/$DATASET" > "$LOCAL_RECEIPT"
+```
+
+The export contains only `catalog.json`, `metadata.parquet`, `README.md`,
+`Credits.md`, `ABC/`, `Downloads/`, `Events/`, `Alignments/` and `Images/`.
+The catalog has `scope: private_dataset` and its own hash. It keeps the
+sealed catalog's hash in `source_catalog_sha256`. Exact ABCs retain their
+comments. For a correction, keep the original `edition_id`, `release_version`,
+`abc_sha256` and written bar numbers. Review it in a [separate desk](REVIEW.md).
+
+Keep receipts outside the upload folder. With explicit upload approval, check
+the destination is private before transferring the files listed in the receipt.
+Tag the verified commit with `v` followed by the release version. Always keep
+that repository private. Use a fresh repository for any future cleared release.
+
+Download the tag to an empty folder. Put the client's cache and Hub-managed
+`.gitattributes` outside the clean copy. Check the file list and hashes against
+the original receipt and use the folder containing `catalog.json` as the site input.
+
+```sh
+python3.11 scripts/export_private_dataset.py "$EDITION" "$CLEAN_DIR" ../tinta-y-aire \
+  --repo-id "$OWNER/$DATASET" --verify-only > "$DOWNLOAD_RECEIPT"
+cmp "$LOCAL_RECEIPT" "$DOWNLOAD_RECEIPT"
+```
+
+Both commands verify the sealed source, test the site's playback against its
+report and rebuild both languages in a temporary folder. Keep the same website
+checkout and exporter for receipt comparison. The Parquet split is `collection`.

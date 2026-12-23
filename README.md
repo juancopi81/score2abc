@@ -16,7 +16,7 @@ pages, render the score, play the route, compare readings and verify delivery.
 | Build, verify or select a dataset for the website | [Editions](docs/COLLECTION_EDITION.md) |
 
 **A Puño y Letra** has a complete private edition of the 95 available works.
-Version 1.1.1 contains seven musician approvals and 88 editorial drafts.
+Version 1.1.2 contains seven musician approvals and 88 editorial drafts.
 The older editing desk holds 22 saves. The catalog in
 `out/collection/latest/library` is the performing edition. A fresh clone
 contains the tools and tests. The full library, sources, drafts and historical

@@ -34,13 +34,13 @@ COPIED = ("abc", "scan", "score", "audio", "images", "notes", "alignment", "edit
 DERIVED = ("canonical", "events", "download")
 
 
-def _table_rows(data):
+def _table_rows(data, columns=COLUMNS):
     people = {p["person_id"]: p for p in data["people"]}
     for w in data["works"]:
         credits = [c for c in w["credits"] if c["role"] == "composer"]
         ids = [c["person_id"] for c in credits]
         yield {
-            **{k: w[k] for k in COLUMNS},
+            **{k: w[k] for k in columns},
             "tempo_source": w["tempo"]["source"],
             "composer_ids": ids,
             "source_credit": w["source_credit"],

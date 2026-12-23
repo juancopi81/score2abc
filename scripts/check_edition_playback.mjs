@@ -16,6 +16,10 @@ const text = path => readFileSync(resolve(library, path), "utf8");
 const json = path => JSON.parse(text(path));
 const sha = path => createHash("sha256").update(text(path)).digest("hex");
 const catalog = json("catalog.json");
+// Only the private dataset export omits the local review files.
+const inputsToCheck = catalog.scope === "private_dataset"
+  ? ["abc", "canonical", "events", "download"]
+  : ["abc", "canonical", "events", "notes", "download"];
 const group = (events, visits, clock, field) => {
   const groups = visits.map(() => []);
   let visit = 0;
@@ -29,8 +33,7 @@ const results = [];
 for (const r of catalog.works) {
   const canon = json(r.canonical);
   const perf = json(r.events);
-  const inputs = Object.fromEntries(["abc", "canonical", "events", "notes", "download"]
-    .map(field => [field, sha(r[field])]));
+  const inputs = Object.fromEntries(inputsToCheck.map(field => [field, sha(r[field])]));
   const open = name => {
     const contents = text(name);
     assert.equal(createHash("sha256").update(contents).digest("hex"), r.hashes[name], name);
