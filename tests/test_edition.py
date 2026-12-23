@@ -274,3 +274,94 @@ def test_subset_is_explicit_private_by_default_and_rebinds_offsets(tmp_path):
         edition.subset(lib, requested, out, preview=True)
     with pytest.raises(ValueError, match="outside"):
         edition.subset(lib, requested, lib / "inside", preview=True)
+
+
+@needs_renderer
+def test_proposal_desk_keeps_provenance_and_never_changes_the_edition(tmp_path):
+    from score2abc.review import ReviewApp, ReviewError
+    from score2abc.workspace import edition_desk
+    from scripts.build_collection_review_dashboard import load_reviews
+
+    source = tmp_path / "release"
+    work = fixture_release(source)
+    catalog = edition.read_json(source / "library/catalog.json")
+    catalog["works"][0].update(approved=True, revision=11, status="approved")
+    edition.write_json(source / "library/catalog.json", catalog)
+    checks = edition.read_json(source / "checks/final.json")
+    checks.update(catalog_sha256=edition.digest(source / "library/catalog.json"))
+    edition.write_json(source / "checks/final.json", checks)
+    repin(source)
+
+    dest = tmp_path / "desk"
+    with pytest.raises(ValueError, match="edition IDs"):
+        edition_desk(source, dest, ["other"])
+    assert not dest.exists()
+    assert edition_desk(source, dest, ["edition-a"]) == 1
+    assert not list(dest.rglob("review.json"))
+    assert load_reviews(dest)[0]["state"] == "reviewed"
+    desk = ReviewApp(dest)
+    result = desk.work("test")
+    assert result["edition_base"]["revision"] == 11
+    assert result["edition_base"]["approved"]
+    assert result["revision"] == 0 and result["review_state"] == "unreviewed"
+    assert result["abc"] == ABC
+    assert {s["kind"] for s in result["sources"]} == {"pdf", "page"}
+    proposal = ABC.replace("c3", "d3", 1)
+    desk.save("test", dict(abc=proposal, review_state="draft", revision=0))
+    assert ReviewApp(dest).work("test")["abc"] == proposal
+    assert load_reviews(dest)[0]["state"] == "draft"
+    assert (source / "library" / work["abc"]).read_text() == ABC
+    assert edition.verify_release(source) == catalog
+    (dest / "test/base.abc").write_text(proposal)
+    with pytest.raises(ReviewError, match="base changed"):
+        desk.work("test")
+
+
+@needs_renderer
+def test_assemble_prepared_assets_without_copying_private_siblings(tmp_path, monkeypatch):
+    from score2abc import assembly
+    from score2abc.study import new_directory
+
+    source = tmp_path / "source"
+    fixture_release(source)
+    spec = source / "library/catalog.json"
+    data = edition.read_json(spec)
+    data.update(edition="new-release")
+    row = data["works"][0]
+    row["credits"][0].update(name="C.", role="composer")
+    data["people"][0].update(aliases=["C."])
+    for k in (
+        "hashes",
+        "publication",
+        "canonical",
+        "events",
+        "download",
+        "source_sha256",
+        "counts",
+    ):
+        row.pop(k)
+    edition.write_json(spec, data)
+    (source / "library/unused-private-note").write_text("private")
+    monkeypatch.setattr(assembly, "tables", lambda lib, epoch: list(assembly._table_rows(epoch)))
+    dest = tmp_path / data["edition"]
+    with new_directory(dest) as root:
+        assembly.assemble(spec, root)
+    result = edition.validate_catalog(dest / "library")["works"][0]
+    assert not (dest / "library/unused-private-note").exists()
+    assert (dest / "library" / result["abc"]).read_text() == ABC
+    assert result["route"] == [1, 2, 1]
+    assert set(result["publication"].values()) == {"pending"}
+    assert "Composer" in (dest / "library/index.html").read_text()
+    for field, value in (
+        ("abc", "../out"),
+        ("download", row["abc"]),
+        ("route", [1]),
+        ("abc_sha256", "fake"),
+    ):
+        broken = edition.read_json(spec)
+        broken.update(edition="reject")
+        broken["works"][0][field] = value
+        edition.write_json(source / "library/bad.json", broken)
+        with pytest.raises(ValueError), new_directory(tmp_path / "reject") as root:
+            assembly.assemble(source / "library/bad.json", root)
+        assert not (tmp_path / "reject").exists()

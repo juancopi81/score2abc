@@ -25,7 +25,7 @@ if str(ROOT) not in sys.path:
 import PIL  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from scripts.experiments import run_astra_baseline_reproduction as shared  # noqa: E402
+from score2abc.transcription import runtime as shared  # noqa: E402
 
 
 def load_api_key(env_file: Path | None = None) -> str:
@@ -154,7 +154,7 @@ def prepare_api(
     no_dollar_cap: bool = False,
     completion_policy: str | None = None,
 ) -> dict:
-    from scripts.experiments import assisted_api
+    from score2abc.transcription import assisted_api
 
     selected_tools = shared.selected_source_tools(completion_policy)
     api_profile = assisted_api.model_profile(model)
@@ -321,7 +321,7 @@ def prepare_api(
 
 
 def audit_api(packet: Path, output: Path) -> dict:
-    from scripts.experiments import assisted_api
+    from score2abc.transcription import assisted_api
 
     shared.verify_seal(packet, "astra_reproduction_input")
     metadata = json.loads((packet / "preparation.json").read_text())
@@ -371,7 +371,7 @@ def execute_pair(args) -> dict:
     shared.selected_source_tools(policy)
     policy_options = {"completion_policy": policy} if policy is not None else {}
     if api:
-        from scripts.experiments import assisted_api
+        from score2abc.transcription import assisted_api
 
         if no_cap:
             if args.budget_usd is not None:
@@ -538,7 +538,7 @@ def main() -> None:
     elif args.backend == "subscription":
         result = shared.run(args.packet, args.output, args.audit_dir)
     else:
-        from scripts.experiments import assisted_api
+        from score2abc.transcription import assisted_api
 
         shared.verify_seal(args.audit_dir, "astra_reproduction_audit")
         audit_record = json.loads((args.audit_dir / "audit.json").read_text())

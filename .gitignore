@@ -18,3 +18,7 @@ dataset/local_restricted/
 # Local secrets and caches
 .env
 .cache/
+
+# Local browser review output and editor preferences
+.playwright-mcp/
+.vscode/

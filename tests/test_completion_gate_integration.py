@@ -12,11 +12,11 @@ import pytest
 from test_assisted_api import ABC, FakeTransport, execute, function_call, response
 from test_assisted_api import packet as packet_fixture
 
+from score2abc.transcription import assisted_api as api
+from score2abc.transcription import astra_source_tools as legacy
+from score2abc.transcription import astra_source_tools_gated as gated
+from score2abc.transcription import runtime as runner
 from scripts import run_assisted_transcription as entry
-from scripts.experiments import assisted_api as api
-from scripts.experiments import astra_source_tools as legacy
-from scripts.experiments import astra_source_tools_gated as gated
-from scripts.experiments import run_astra_baseline_reproduction as runner
 
 POLICY = "completion_gate_v1"
 packet = packet_fixture

@@ -46,10 +46,8 @@ An existing output directory is rejected. Extraction stages privately, rechecks
 the source hash, reserves a new directory and publishes the manifest last. A
 directory without that manifest is not a completed packet. MusicXML, saved
 reviews and experimental truth are never opened. Meter, key and tempo remain
-blank; the source table's genre does not establish those fields. These are local
-pipeline inputs with transcription still pending, not a distributable edition.
+blank because the genre alone cannot establish them. Extracted inputs remain private.
 
-The metadata paths are relative to the packet root, so the input directory for
-the existing `ingest` command is `out/collection/source_packet_v1`, not its
-`pdfs/` subdirectory. Use selected metadata and a new output root for a bounded
-pilot; see [COLLECTION_PILOT.md](../../docs/COLLECTION_PILOT.md).
+The metadata paths are relative to the packet root. For a new work area run
+`uv run python main.py ingest PACKET PACKET/metadata.csv NEW_DESK --render`.
+See the [editorial workflow](../../docs/EDITORIAL_TRANSCRIPTION_PROTOCOL.md).

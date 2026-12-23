@@ -116,7 +116,7 @@ def test_subscription_model_extension_does_not_enable_unpriced_api_model(tmp_pat
 
 
 def test_astra_62_api_preparation_seals_profile_and_audits_offline(tmp_path, monkeypatch):
-    from scripts.experiments import assisted_api
+    from score2abc.transcription import assisted_api
 
     pdf, prompt = tmp_path / "source.pdf", tmp_path / "prompt.txt"
     pdf.write_bytes(b"%PDF-synthetic")
@@ -221,7 +221,7 @@ def test_review_requires_new_api_author_not_subscription_author(tmp_path, monkey
 def test_api_pair_keeps_total_cap_and_stops_after_partial_author(
     tmp_path, monkeypatch, author_complete, no_cap, model
 ):
-    from scripts.experiments import assisted_api
+    from score2abc.transcription import assisted_api
 
     preparations, runs = [], []
     monkeypatch.setattr(entry, "load_api_key", lambda *args: "synthetic-test-key")

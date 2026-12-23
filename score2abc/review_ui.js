@@ -143,19 +143,25 @@ async function loadWork(slug) {
     $("review-notes").value = work.review_notes || "";
     $("title").textContent = work.metadata.title;
     $("metadata").textContent = [work.metadata.composer, work.metadata.rhythm].filter(Boolean).join(" · ");
-    document.title = `${work.metadata.title} · A Puño y Letra`;
+    document.title = `${work.metadata.title} · score2abc`;
     $("dirty").textContent = "Saved";
     $("review-state").textContent = work.review_state === "reviewed" ? "Reviewed" : "Draft";
     $("review-state").classList.toggle("reviewed", work.review_state === "reviewed");
     const notices = [];
     const modelReviewNotice = work.review_state === "reviewed" ? "with your saved review." : "human source review is required.";
-    if (work.draft_source === "model_from_manuscript") {
+    if (work.edition_base) {
+      const b = work.edition_base;
+      const status = b.approved ? "approved revision " + b.revision : "draft";
+      notices.push("Proposal based on " + b.edition_id + " · " + b.release + " · " + status +
+        ". Saves stay in this workspace and leave the released edition unchanged.");
+    } else if (work.draft_source === "model_from_manuscript") {
       const model = work.model_name || "Model";
       notices.push(`Draft: ${model}-assisted transcription from the manuscript; ${modelReviewNotice}`);
     } else if (work.source_status === "no_recognition") notices.push("This melody has no recognized transcription yet. Confirm the meter (M:) and key (K:) from the manuscript, then begin a draft.");
     else if (/fixture|manual|supplied/.test(work.source_status)) notices.push("Melody: supplied MusicXML, with your saved corrections when present.");
     else notices.push("Melody: automatic recognition; check it against the manuscript.");
     const chordNotices = {
+      edition: "Chord symbols come from the selected edition.",
       supplied_musicxml: "Chord symbols: supplied MusicXML, with your saved corrections when present.",
       recognized_musicxml: "Chord symbols: automatic MusicXML recognition; check them against the manuscript.",
       automatic_ocr: "Chord symbols: automatic OCR proposals, with any saved corrections. They need review against the manuscript.",

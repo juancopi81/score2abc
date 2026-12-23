@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts.experiments import astra_source_tools as source
-from scripts.experiments import run_astra_baseline_reproduction as runner
+from score2abc.transcription import astra_source_tools as source
+from score2abc.transcription import runtime as runner
 
 
 def test_crop_rejects_unbounded_or_nonfinite_coordinates():

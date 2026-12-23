@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from scripts.experiments import evaluate_astra_reproduction as evaluation
-from scripts.experiments import run_astra_baseline_reproduction as runner
+from score2abc.transcription import runtime as runner
+from score2abc.transcription import submission as evaluation
 
 
 def pair_fixture(tmp_path):

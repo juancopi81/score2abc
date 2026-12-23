@@ -125,6 +125,12 @@ class ReviewApp:
             return {**failure, "errors": ["Notation validation failed or timed out."]}
 
     def _raw_base(self, slug: str) -> tuple[str, str]:
+        edition = _json(self.path(slug, "edition.json"))
+        if edition:
+            abc = self.path(slug, "base.abc").read_bytes().decode("utf-8")
+            if _hash(abc) != edition["abc_sha256"]:
+                raise ReviewError("Edition base changed. Create a new proposal desk.", 409)
+            return abc, "edition"
         stage = _json(self.path(slug, "stages/extract_melody.json"))
         abc_path = self.path(slug, "final/melody_with_chords.abc")
         if stage.get("status") == "success" and abc_path.is_file():
@@ -202,6 +208,8 @@ class ReviewApp:
 
     def _base_info(self, slug: str) -> tuple[str, str, str]:
         raw, status = self._raw_base(slug)
+        if status == "edition":
+            return raw, status, "edition" if has_chord_labels(raw) else "none"
         if status == "no_recognition":
             return raw, status, "none"
         try:
@@ -463,6 +471,9 @@ class ReviewApp:
                 "review_notes": draft.get("review_notes", ""),
                 "active_review_ms": draft.get("active_review_ms", 0),
                 "source_status": status,
+                "edition_base": (
+                    _json(self.path(slug, "edition.json")) if status == "edition" else None
+                ),
                 "chord_source": self._saved_chord_source(slug, draft) if draft else chord_source,
                 "draft_source": draft.get("draft_source"),
                 "model_name": draft.get("model_name"),

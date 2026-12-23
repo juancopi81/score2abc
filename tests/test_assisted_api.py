@@ -15,9 +15,9 @@ from decimal import Decimal
 
 import pytest
 
-from scripts.experiments import assisted_api as api
-from scripts.experiments import astra_source_tools as source
-from scripts.experiments import run_astra_baseline_reproduction as runner
+from score2abc.transcription import assisted_api as api
+from score2abc.transcription import astra_source_tools as source
+from score2abc.transcription import runtime as runner
 
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII="

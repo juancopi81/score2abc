@@ -82,43 +82,76 @@ Keep source images paired by edition and page. Group training and evaluation
 splits by work and check shared sources. Coverage mappings and editorial
 readings have different evidentiary status from hand-labelled source notes.
 
-## Build and verify locally
+## Build a private edition
 
-Stage a **new** sibling directory. Generate both event views from the same
-unchanged ABC with `normalize_abc(text, include_performance=True)` and detach
-`performance` before storing the written view. Use the returned performance
-for synthesis. This path updates existing overlay voices before pitch
-assignment in abc2svg 1.22.1. Old frozen batch scripts can contain a different
-parser path. Recheck affected comparisons and keep prior evidence intact.
-Use `score2abc.edition.check_download` to reparse and compare portable ABCs.
+Keep a private input directory with a catalog specification and the prepared
+source assets. The full 1.1.1 `library/catalog.json` is a working example.
+Keep the original index, review sessions, musical arrangements and release
+notes in their original directories. They are historical materials. The
+generic builder makes a compact private listening index. It never changes
+the edition that supplied the input.
 
-The 1.1 private directory keeps its release-specific source mappings, identity
-registry, rendering recipes, website comparison and archive checks under
-`tools/`. These depend on the local source batches. Treat them as records of
-that build. Leave sealed directories intact.
+Supply the following in your JSON specification.
 
-For a staged release set `NEW` to the new directory. The independent check
-requires the Tinta y Aire checkout and its ABCJS reader. It supports a single
-staff with overlays. It checks written voice, pitch, onset and duration,
-route and performed melody pitches with multiplicity per visit. The check
-does not compare synthesizer timbres, articulation or accompaniment.
+- Use `schema_version` `1.1`, a release version, an `edition` matching the
+  new directory name, a `predecessor` naming the active directory (null for
+  a first release), and the four catalog tables. People have names and
+  alias lists. Choose stable IDs for each collection, person, composition
+  and transcription.
+- Each work supplies `id`, `slug`, `collection_id`, `work_id`, `edition_id`,
+  `edition_revision`, `title`, `composer`, `composer_certainty`, `credits`,
+  `genre`, `country`, `country_scope`, `approved`, `revision` and `tempo.source`.
+  Preserve credit names, roles and sources. For a new draft set `approved`
+  to false and `revision` to null. Approved works require the exact existing
+  `abc_sha256` and a verified approval record.
+- Provide distinct library-relative paths for `abc`, `scan`, `images`
+  (a list of page PNGs), `score`, `audio`, `notes`, `alignment` and `editorial`.
+  The notes file records the intended `route`. The alignment file records
+  `edition_id` and ordered `bars` with `written_bar` numbers. The editorial
+  file records `edition_id` and `decisions`. Declare each short or split
+  bar in `bar_exceptions` with its `bar` number and the reason. Preserve
+  the actual sources and explain all unusual lengths before sealing.
+- Paths for derived files are optional. If `hashes` is supplied it must
+  match every output work asset. A pre-existing `route` must match the
+  parsed route. New works default to pending publication for all assets.
+  Record changes to permissions only from explicit evidence.
+
+Use a Python environment with the project dependencies and the existing
+PyArrow package for this packaging step. The other commands do not import
+PyArrow. Node, abc2svg and a Tinta y Aire checkout are needed here.
 
 ```sh
-node scripts/check_edition_playback.mjs "$NEW/library" ../tinta-y-aire > "$NEW/checks/playback.json"
+python3.11 scripts/collection_edition.py build "$NEW" "$SPEC" ../tinta-y-aire
 ```
 
-Run the release's source, approval, archive, audio, browser and site checks.
-Only after success write `checks/final.json` with `status` set to `pass`,
-`catalog_sha256` and the integer count `works`. Record supporting evidence.
-Set catalog `predecessor` to the previous directory name. The following local
-commands seal once, verify the file inventory and switch a relative symlink
-atomically. Only the last command changes the current edition.
+The build stages in a fresh directory. It parses every exact ABC into
+written and timed events, checks its standalone download, copies declared
+assets and creates JSON, CSV and Parquet projections. It runs the site's
+ABCJS reader, checks noteheads, voice, onset, duration, route and performed
+pitches, builds into a temporary directory and reparses both localized
+downloads. Its website report also covers composer joins and bilingual
+source labels. The current reader supports one staff with overlays.
+Playback checks do not certify original source accuracy, accompaniment,
+sound quality or musical approval.
+
+Inspect the result, including the source mapping, approved files, actual
+audio and scores. Check any external review links from their final location.
+`checks/final.json` records automated results. Use `seal` only after the
+editorial and delivery checks pass. `verify` checks the stored inventory.
+`activate` verifies again and atomically switches `latest` if its predecessor
+is still current. Activation is always a separate, deliberate step.
 
 ```sh
 uv run python scripts/collection_edition.py seal "$NEW"
 uv run python scripts/collection_edition.py verify "$NEW"
+uv run python scripts/check_edition_site.py "$NEW" ../tinta-y-aire
 uv run python scripts/collection_edition.py activate "$NEW"
 ```
+
+To recheck the current edition use `verify` and `check_edition_site.py`
+with `out/collection/latest`. The site command rebuilds in a temporary
+folder and compares the current reader against the sealed playback report.
+It leaves the site's `made/` folder alone.
 
 ## Select assets for a separate local export
 

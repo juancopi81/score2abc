@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import shutil
-import subprocess
 from dataclasses import dataclass, replace
 from itertools import combinations
 from pathlib import Path
@@ -269,82 +267,6 @@ def create_system_crops(
         rejected_candidate_paths,
         candidate_diagnostics,
     )
-
-
-def render_abc_preview(
-    abc_path: Path,
-    output_path: Path,
-    logger: logging.Logger,
-) -> None:
-    """Render ABC to an SVG preview if a renderer is installed, else stub."""
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    abc2svg = shutil.which("abc2svg")
-    if abc2svg:
-        result = subprocess.run(
-            [abc2svg, str(abc_path)],
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode == 0 and result.stdout.strip():
-            svg = _extract_svg(result.stdout)
-            if svg:
-                output_path.write_text(svg, encoding="utf-8")
-                logger.info("Rendered preview via abc2svg: %s", output_path)
-                return
-            logger.warning("abc2svg produced HTML without SVG; falling back to placeholder")
-        else:
-            logger.warning("abc2svg failed; falling back to placeholder: %s", result.stderr)
-
-    abcm2ps = shutil.which("abcm2ps")
-    if abcm2ps:
-        prefix = output_path.with_suffix("")
-        result = subprocess.run(
-            [abcm2ps, "-g", "-O", str(prefix), str(abc_path)],
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode == 0:
-            rendered = _find_abcm2ps_output(prefix)
-            if rendered:
-                if rendered != output_path:
-                    rendered.replace(output_path)
-                logger.info("Rendered preview via abcm2ps: %s", output_path)
-                return
-            logger.warning("abcm2ps did not produce an SVG output for prefix: %s", prefix)
-        else:
-            logger.warning("abcm2ps failed; falling back to placeholder: %s", result.stderr)
-
-    _write_placeholder_svg(output_path)
-    logger.info("Wrote placeholder preview: %s", output_path)
-
-
-def _write_placeholder_svg(output_path: Path) -> None:
-    svg = """<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"200\">
-  <rect width=\"100%\" height=\"100%\" fill=\"white\" />
-  <text x=\"20\" y=\"40\" font-family=\"sans-serif\" font-size=\"16\">Preview not rendered</text>
-  <text x=\"20\" y=\"70\" font-family=\"sans-serif\" font-size=\"12\">
-    Install abc2svg or abcm2ps to render.
-  </text>
-</svg>
-"""
-    output_path.write_text(svg, encoding="utf-8")
-
-
-def _extract_svg(html_text: str) -> str | None:
-    start = html_text.find("<svg")
-    end = html_text.rfind("</svg>")
-    if start == -1 or end == -1:
-        return None
-    end += len("</svg>")
-    return html_text[start:end]
-
-
-def _find_abcm2ps_output(prefix: Path) -> Path | None:
-    candidates = sorted(prefix.parent.glob(f"{prefix.name}*.svg"))
-    if not candidates:
-        return None
-    return candidates[0]
 
 
 def _detect_systems(page_gray: Image.Image, page_number: int) -> List[DetectedSystem]:

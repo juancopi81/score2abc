@@ -7,11 +7,19 @@ import copy
 import hashlib
 import html
 import json
+import sys
 from pathlib import Path
 
-from score2abc.reference_freeze import verify_freeze
-from score2abc.score_eval_abc import normalize_abc
-from scripts.check_score_coverage_form import check_normalized, check_paths, digest, write_report
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from score2abc.reference_freeze import verify_freeze  # noqa: E402
+from score2abc.score_eval_abc import normalize_abc  # noqa: E402
+from scripts.check_score_coverage_form import (  # noqa: E402
+    check_normalized,
+    check_paths,
+    digest,
+    write_report,
+)
 
 DEFAULT_SPEC = Path(__file__).resolve().parents[1] / "docs/eval/reviewed_six_source_maps_v1.json"
 LIMIT = (

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "score2abc"
 version = "0.1.0"
-description = "Add your description here"
+description = "Assisted manuscript transcription, ABC review and verified music editions"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -23,16 +23,13 @@ dev = [
     "ruff>=0.6",
     "pytest>=7.0",
 ]
-vlm = [
-    "google-genai>=0.3",
-]
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["score2abc*"]
 
 [tool.setuptools.package-data]
-score2abc = ["review_ui.html", "review_ui.css", "review_ui.js", "review_playback.js", "review_render.js", "score_eval_parse.js", "eval_labels_reviewed_six_v*.json", "source_note_audit_v4_evidence.json"]
+score2abc = ["study.js", "review_ui.html", "review_ui.css", "review_ui.js", "review_playback.js", "review_render.js", "score_eval_parse.js", "eval_labels_reviewed_six_v*.json", "source_note_audit_v4_evidence.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

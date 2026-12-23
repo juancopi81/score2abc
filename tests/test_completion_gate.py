@@ -6,9 +6,9 @@ import subprocess
 
 import pytest
 
-from scripts.experiments import astra_source_tools as legacy
-from scripts.experiments import astra_source_tools_gated as source
-from scripts.experiments import completion_gate as gate
+from score2abc.transcription import astra_source_tools as legacy
+from score2abc.transcription import astra_source_tools_gated as source
+from score2abc.transcription import completion_gate as gate
 
 ABC = "X:1\nM:3/4\nL:1/4\nK:C\nC D E|]"
 

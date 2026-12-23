@@ -1,18 +1,3 @@
-from score2abc.melody.backend import (
-    AUDIVERIS_INPUT_MODES,
-    DEFAULT_AUDIVERIS_COMMAND,
-    DEFAULT_HOMR_COMMAND,
-    DEFAULT_MUSICXML_SOURCE_DIR,
-    HOMR_INPUT_MODES,
-    INTERMEDIATE_MUSICXML_FILENAME,
-    AudiverisMusicXMLBackend,
-    FixtureMusicXMLBackend,
-    HomrMusicXMLBackend,
-    MusicXMLBackend,
-    MusicXMLBackendError,
-    MusicXMLProduceResult,
-    build_musicxml_backend,
-)
 from score2abc.melody.musicxml import (
     CANONICAL_NOTE_OPTIONAL_FIELDS,
     MELODY_NOTE_FIELDS,
@@ -22,21 +7,8 @@ from score2abc.melody.musicxml import (
 )
 
 __all__ = [
-    "AUDIVERIS_INPUT_MODES",
-    "AudiverisMusicXMLBackend",
     "CANONICAL_NOTE_OPTIONAL_FIELDS",
-    "DEFAULT_AUDIVERIS_COMMAND",
-    "DEFAULT_HOMR_COMMAND",
-    "DEFAULT_MUSICXML_SOURCE_DIR",
-    "FixtureMusicXMLBackend",
-    "HOMR_INPUT_MODES",
-    "HomrMusicXMLBackend",
-    "INTERMEDIATE_MUSICXML_FILENAME",
     "MELODY_NOTE_FIELDS",
-    "MusicXMLBackend",
-    "MusicXMLBackendError",
-    "MusicXMLProduceResult",
-    "build_musicxml_backend",
     "extract_canonical_melody_events",
     "extract_melody_events",
     "write_melody_events",

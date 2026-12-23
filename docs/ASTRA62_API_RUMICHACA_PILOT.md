@@ -1,9 +1,11 @@
 # Astra 6.2 API full-score reproduction: Rumichaca, November 18, 2026
 
+> Historical comparison against revision 10. Use [revision 11](EVALUATION.md) for current work.
+
 One fresh `gpt-6.2-astra` author and an independent same-model reviewer run at
 `xhigh` through the Responses API. The comparison uses the completed November 17
 Astra 6.2 subscription pair. It follows the successful fresh seven-bar
-[Aviador API reproduction](ASTRA62_API_AVIADOR_PILOT.md).
+Aviador API reproduction (see the [research archive](EVALUATION.md#research-archive)).
 
 ## Results
 

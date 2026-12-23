@@ -8,15 +8,17 @@ import pytest
 
 from scripts import build_collection_review_dashboard as dashboard
 
+PRIORITY = ("la-chata", "estrella", "celina")
+
 
 def collection(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
-    slugs = [*reversed(dashboard.PRIORITY), "another_work", "approved_work"]
+    slugs = [*reversed(PRIORITY), "another_work", "approved_work"]
     titles = {
-        dashboard.PRIORITY[0]: "La Chata",
-        dashboard.PRIORITY[1]: "Estrella del Caribe",
-        dashboard.PRIORITY[2]: "Celina",
+        PRIORITY[0]: "La Chata",
+        PRIORITY[1]: "Estrella del Caribe",
+        PRIORITY[2]: "Celina",
         "another_work": "Other score",
         "approved_work": "Approved score",
     }
@@ -56,20 +58,20 @@ def hashes(out):
 def test_current_states_and_priority_advance_after_rebuild(tmp_path):
     out = collection(tmp_path)
     reviews = dashboard.load_reviews(out)
-    assert [row["slug"] for row in dashboard.review_order(reviews)[:3]] == list(dashboard.PRIORITY)
+    assert [row["slug"] for row in dashboard.review_order(reviews, PRIORITY)[:3]] == list(PRIORITY)
     assert len(reviews) == 5
-    html = dashboard.render_dashboard(reviews, built_at="synthetic snapshot")
+    html = dashboard.render_dashboard(reviews, first=PRIORITY, built_at="synthetic snapshot")
     assert "<strong>1</strong>reviewed" in html
     assert "<strong>4</strong>drafts to review" in html
     assert "<strong>5</strong>prepared scores" in html
     grid = html.split('<div class="grid">')[1].split('<section class="routine">')[0]
     assert grid.index("La Chata") < grid.index("Estrella del Caribe") < grid.index("Celina")
-    review_path = out / dashboard.PRIORITY[0] / "overrides/review.json"
+    review_path = out / PRIORITY[0] / "overrides/review.json"
     review = json.loads(review_path.read_text())
     review.update(review_state="reviewed", revision=20, unresolved=[])
     review_path.write_text(json.dumps(review))
     updated = dashboard.load_reviews(out)
-    assert dashboard.review_order(updated)[0]["slug"] == dashboard.PRIORITY[1]
+    assert dashboard.review_order(updated, PRIORITY)[0]["slug"] == PRIORITY[1]
     refreshed = dashboard.render_dashboard(updated)
     assert "<strong>2</strong>reviewed" in refreshed
     assert "<strong>3</strong>drafts to review" in refreshed
@@ -82,12 +84,12 @@ def test_builder_writes_only_dashboard_and_preserves_reviews_and_history(tmp_pat
     monkeypatch.setattr(sys, "argv", ["build_collection_review_dashboard.py", str(out)])
     dashboard.main()
     assert hashes(out) == before
-    html = (out / "eval/collection_review_20261118_v1/index.html").read_text()
-    assert "http://127.0.0.1:8766/?slug=" + dashboard.PRIORITY[0] in html
+    html = (out / "queue/index.html").read_text()
+    assert "http://127.0.0.1:8766/?slug=" + PRIORITY[0] in html
     assert "Review notes and resolutions" in html
     assert "Save, reopen, and check" in html
-    assert "AI reconstruction uses only the supplied PDF" in html
-    assert "That classification is closed" in html
+    assert "supporting sources" in html
+    assert "Entusiasmo" not in html
     assert "source correction" in html and "editorial reconstruction" in html
     assert "editorial interpretation" in html and "revision [number]" in html
     assert "<script" not in html
@@ -105,16 +107,15 @@ def test_saved_questions_are_escaped_and_empty_queue_is_not_a_new_task(tmp_path)
     assert "Your next score" not in finished
 
 
-def test_la_chata_focused_guidance_tracks_its_current_open_question(tmp_path):
-    reviews = dashboard.load_reviews(collection(tmp_path))
-    la_chata = next(review for review in reviews if review["slug"] == dashboard.PRIORITY[0])
-    la_chata["questions"] = ["S2m1: resolve the crowded span.", "S7m6: check the chord."]
-    assert "Compare the focused auditions" in dashboard.render_dashboard(reviews)
-    la_chata["questions"] = ["S7m6: check the chord.", "S2m10: a different bar."]
-    html = dashboard.render_dashboard(reviews)
-    assert "Compare the focused auditions" not in html
-    assert "For the crowded row 2 passage" not in html
-    assert "S7m6: check the chord" in html
+def test_default_order_is_generic_and_no_historical_work_is_prioritized(tmp_path):
+    rows = dashboard.load_reviews(collection(tmp_path))
+    assert [r["title"] for r in dashboard.review_order(rows)] == [
+        "Celina",
+        "Estrella del Caribe",
+        "La Chata",
+        "Other score",
+    ]
+    assert "No saved reviews" in dashboard.render_dashboard([])
 
 
 @pytest.mark.parametrize("slug", ["../outside", "duplicate"])
@@ -132,7 +133,7 @@ def test_remote_dashboard_links_and_override_output_are_rejected(tmp_path, monke
     out = collection(tmp_path)
     with pytest.raises(ValueError, match="local HTTP"):
         dashboard.render_dashboard(dashboard.load_reviews(out), desk_url="https://example.com")
-    forbidden = out / dashboard.PRIORITY[0] / "overrides/score.html"
+    forbidden = out / PRIORITY[0] / "overrides/score.html"
     monkeypatch.setattr(
         sys,
         "argv",

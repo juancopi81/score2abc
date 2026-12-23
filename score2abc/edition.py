@@ -148,9 +148,15 @@ def download_abc(abc: str) -> str:
 def check_download(abc: str, canonical: dict, performance: dict) -> str:
     """Reparse the standalone file and compare music, including ties and tempo."""
     clean = download_abc(abc)
-    parsed = normalize_abc(clean, include_performance=True)
+    check_performance(clean, canonical, performance)
+    return clean
+
+
+def check_performance(text: str, canonical: dict, performance: dict) -> None:
+    """Compare notation and performed events after a header or offset change."""
+    parsed = normalize_abc(text, include_performance=True)
     played = parsed.pop("performance", None)
-    if not played or parsed != canonical:
+    if not played or played["errors"] or played["warnings"] or parsed != canonical:
         raise ValueError("Download changes written music or play order")
 
     def musical(items):
@@ -161,7 +167,6 @@ def check_download(abc: str, canonical: dict, performance: dict) -> str:
             raise ValueError(f"Download changes performed {field}")
     if (played["bpm"], played["dur"]) != (performance["bpm"], performance["dur"]):
         raise ValueError("Download changes tempo or length")
-    return clean
 
 
 def validate_catalog(library: Path) -> dict:

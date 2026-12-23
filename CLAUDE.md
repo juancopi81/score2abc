@@ -1,10 +1,6 @@
-# CLAUDE.md
+# score2abc
 
-This file points Claude Code at the repository's shared agent guidance.
-
-- Primary guide: [`AGENTS.md`](AGENTS.md) — project structure, commands, style, and PR conventions.
-- Product spec: [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md).
-- Milestone tracking: [`docs/ROADMAP.md`](docs/ROADMAP.md).
-
-Follow `AGENTS.md` for day-to-day work; it is the source of truth for tooling
-and conventions.
+Follow [AGENTS.md](AGENTS.md) and the task guides linked from
+[README.md](README.md). Tinta y Aire consumes the verified edition through
+[the catalog contract](docs/COLLECTION_EDITION.md). Keep site presentation
+in the website repo and source readings, credits and music in score2abc.

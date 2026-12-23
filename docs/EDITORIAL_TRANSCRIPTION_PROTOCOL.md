@@ -1,10 +1,34 @@
-# Assisted transcription and editorial proposals
+# Transcribe and review a manuscript
 
-The October 22, 2026 workflow applies lessons from Juan's Amalia review to other
-manuscripts. GPT-6 Astra at Extra High reasoning reads each complete score. A
-different reader audits the source and proposed changes before coordinator
-validation and delivery. This is assisted collection work on consumed material,
-not a blind benchmark, model training, or promotion of the experimental recognizer.
+Use one complete score as the unit of delivery. Save the manuscript, its
+identifier and hash, then work in a new private directory. For individual
+PDFs, prepare a CSV with `pdf_file,title,composer,rhythm`. Use a unique,
+filesystem-safe PDF stem for each entry. Optional columns are `time_signature`,
+`key_hint` and `tempo_hint`. For the original volume see the
+[page inventory](../dataset/catalog/README.md).
+
+```sh
+uv run python main.py ingest sources metadata.csv out/new-desk --render
+uv run python main.py review out/new-desk --open-ui
+```
+
+Ingest prepares PDFs, page images and optional staff crops. Check the complete
+page for missed rows. The editor can start from a blank header. To revise
+released work use [a proposal desk](REVIEW.md) instead.
+
+## Choose the reading method
+
+- **Manuscript alone.** Inspect every row, save a playable first ABC, map
+  source rows to written bars and declare the complete playing order.
+- **Matching printed edition available.** Verify the title, opening music,
+  sections and endings. Use the book as a starting reading and record its
+  URL and page numbers. Return to the manuscript for every bar. Inspect
+  ornaments, accidentals, chord timing and second voices independently.
+  Keep a record of differences, including damaged passages.
+- **Independent review.** Save the first pass, then check the whole source.
+  For a blind reading supply only the agreed inputs. Consult alternative
+  editions or recordings after the independent pass and cite each one.
+  Keep each reading separately. Follow the user's instructions on readers.
 
 Use the [collection form convention](FORM_NOTATION.md) for every new score:
 boxed musical sections, conventional repeat barlines and numbered endings,
@@ -37,6 +61,19 @@ performance order to a different composition. Keep uncertain navigation explicit
 
 ## Listening pass
 
+```sh
+uv run python main.py study draft.abc out/study-01
+uv run python main.py study draft.abc out/choice-01 --alternative alternative.abc
+```
+
+Open `index.html`. Switch tracks to hear the same position. The two readings
+must agree on route, opening pulse and visit times. For a different return
+or tempo make separate studies. Each folder contains exact and standalone
+ABCs, engraving, timed events and two dry WAV files. `review.json` lists
+warnings and bars with unusual lengths. Rendering leaves review pending.
+For an audio-only check send the listener only anonymous tracks or excerpts.
+Map their timestamps back to written bars and visits after they report.
+
 Save a complete playable draft early, with provisional readings where needed.
 Apply the collection rules for [chord placement](FORM_NOTATION.md#chord-placement)
 and [ambiguous returns](FORM_NOTATION.md#ambiguous-dc-returns). Keep the first
@@ -59,8 +96,8 @@ changing a note. State explicitly if only event checks were possible.
 For new independent reviews, use the versioned
 [assisted review v2 instructions](prompts/assisted_review_v2.txt). Compare ambiguous
 accidentals with nearby handwriting, and distinguish visible source evidence from
-musical-context support. Harmonic plausibility can guide an uncertain proposal;
-it cannot silently replace a clear source reading. The
+musical context. Harmonic plausibility can guide an uncertain proposal.
+Preserve a clear source reading even when the harmony sounds surprising. The
 [version record and experiment rules](prompts/README.md) preserve historical
 prompts and keep human adjudications outside inference inputs.
 
@@ -96,16 +133,31 @@ and never grants a new musical Reviewed approval. Presentation-only maintenance
 may preserve a musician's existing Reviewed state only under the unchanged-music
 and unchanged-performance checks in [the form convention](FORM_NOTATION.md#maintaining-reviewed-scores).
 
-## Batch decision
+## Execution and usage
 
-Begin with Coqueteos, Rumichaca, and Atardecer to exercise ordinary handwriting,
-scan damage, and polyphony. Scale only after complete source coverage, independent
-audit, traceable editorial decisions, and delivery checks pass without unresolved
-blocking regressions. Record the coordinator's decision and its limits. Source
-damage or failed notation support should trigger bounded remediation rather than
-unattended expansion. Human correction effort remains the practical measure of
-whether this process is improving.
+For this collection use subscription work at standard speed unless a different
+plan is agreed. An editor can carry out the steps above directly. The optional
+two-pass runner `scripts/run_assisted_transcription.py` supports explicitly
+selected subscription and API backends. Inspect `pair --help` for the
+source-only plan. The runner checks local runtime identities. Keep existing
+audits intact if a new CLI requires a new compatibility check.
 
-The pilot's local records are in
-`out/collection/editorial_pilot_20261022_v1/`. Original manuscripts, draft ABCs,
-and review records remain local; this document contains no manuscript content.
+For an authorized API batch agree on the PDFs and total dollar ceiling.
+A preview is offline. Repeat `--pdf` as needed.
+
+```sh
+uv run python scripts/run_transcription_batch.py --pdf "$PDF" --budget-usd "$AGREED_USD" --output "$NEW_BATCH_DIR" --dry-run
+```
+
+Only for a live API run remove `--dry-run`. Keep `OPENAI_API_KEY` in the
+existing environment. The runner divides the budget, saves both passes and
+stops at the first incomplete pair. Use
+`uv run python scripts/report_transcription_batch.py "$NEW_BATCH_DIR"`
+to read a saved batch locally. A second model pass is labeled `reviewed`
+in batch records. Only a musician can approve an edition.
+
+Record token use across author, reader and coordination when available.
+Distinguish measured subscription changes, concurrent activity and API
+estimates. Leave missing figures unknown. Listening, final visual review,
+editorial decisions and [edition checks](COLLECTION_EDITION.md) remain
+separate steps.

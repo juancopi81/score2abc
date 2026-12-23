@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 CHORD_SOURCES = {
+    "edition",
     "supplied_musicxml",
     "recognized_musicxml",
     "automatic_ocr",
