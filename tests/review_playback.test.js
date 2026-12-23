@@ -241,11 +241,19 @@ function backing(text) {
 
 function sound(text) {
   const context = engine(); let result;
-  new context.abc2svg.Abc({img_out: () => {}, get_abcmodel: (first, voices) => {
+  playback.withOverlayKeys(new context.abc2svg.Abc({img_out: () => {}, get_abcmodel: (first, voices) => {
     result = playback.audioEvents(context.ToAudio, first, voices, context.abc2svg.C);
-  }}).tosvg('performance', text);
+  }})).tosvg('performance', text);
   return result.filter(e => e[2] >= 0 && e[3] > 0 && e[5] > 0);
 }
+
+test('reused overlays follow the key before MIDI conversion', {skip: !renderer}, () => {
+  const header = 'X:1\nM:3/4\nL:1/4\nK:C\n';
+  const melody = body => sound(header + body + '\n').map(e => e[3]);
+  assert.deepEqual(melody('c3 & F3 | [K:D] c3 & F3 |]'), [72, 65, 73, 66]);
+  assert.deepEqual(melody('c3 & F3 | [K:D] c3 & =F F F | [K:F] c3 & B3 |]'),
+    [72, 65, 73, 65, 65, 65, 72, 70]);
+});
 
 function performance(text) {
   const context = engine(); let audioEvents;

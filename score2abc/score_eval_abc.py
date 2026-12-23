@@ -8,11 +8,12 @@ import subprocess
 from pathlib import Path
 
 
-def normalize_abc(text: str) -> dict:
+def normalize_abc(text: str, *, include_performance: bool = False) -> dict:
     """Return written bars and the separately resolved playback route.
 
     The optional local abc2svg/Node installation is the same one used by the
-    review desk. No network service, fixture truth, or score file is read.
+    review desk. Request performance for timed melody, harmony and bar visits
+    on a resolved route. No network service, fixture truth, or score file is read.
     """
     if not isinstance(text, str):
         raise TypeError("ABC must be a string")
@@ -49,7 +50,7 @@ def normalize_abc(text: str) -> dict:
                 str(Path(__file__).with_name("score_eval_parse.js")),
                 str(renderer_dir),
             ],
-            input=json.dumps({"abc": text}),
+            input=json.dumps({"abc": text, "include_performance": include_performance}),
             text=True,
             capture_output=True,
             timeout=8,

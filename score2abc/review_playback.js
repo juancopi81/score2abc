@@ -2,6 +2,26 @@
 
 // Keep score following on the same clock and source offsets as audio playback.
 const ReviewPlayback = (() => {
+  // abc2svg 1.22.1 clones the key when it first sees "&", then reuses
+  // voice_down across key changes. Pitch and tie identities are assigned in
+  // new_note, before the model callback. Follow changes on this parser only.
+  function withOverlayKeys(parser) {
+    const readNote = parser.new_note;
+    const keys = new WeakMap();
+    parser.new_note = function (...args) {
+      const voice = this.get_curvoice();
+      if (voice && voice.ckey && keys.get(voice) !== voice.ckey) {
+        keys.set(voice, voice.ckey);
+        for (let lower = voice.voice_down; lower; lower = lower.voice_down) {
+          // Leave separate V: voices, explicit accidentals and tie state alone.
+          lower.ckey = {...voice.ckey};
+        }
+      }
+      return readNote.apply(this, args);
+    };
+    return parser;
+  }
+
   const unsafeRepeatMessage = "Playback is disabled: a backward repeat follows a closed repeat without a new left repeat. Check the repeat route against the manuscript; you can still edit and save this draft.";
 
   function repeatWarning(first, constants) {
@@ -240,6 +260,9 @@ const ReviewPlayback = (() => {
     const parser = new Abc({
       img_out: () => {},
       read_file: () => { throw new Error("External includes are not supported."); },
+      errbld: (severity, message) => {
+        if (severity !== "warn") throw new Error(message);
+      },
       get_abcmodel: (first, voices) => {
         requireSafeRepeat(first, constants);
         for (let symbol = first; symbol; symbol = symbol.ts_next) {
@@ -252,7 +275,7 @@ const ReviewPlayback = (() => {
         events.push(...audioEvents(Audio, first, voices, constants));
       }
     });
-    parser.tosvg("playback-follow", text);
+    withOverlayKeys(parser).tosvg("playback-follow", text);
     return timeline(events);
   }
 
@@ -296,6 +319,10 @@ const ReviewPlayback = (() => {
     const parser = new Abc({
       img_out: () => {},
       read_file: () => { throw new Error("External includes are not supported."); },
+      errbld: (severity, message) => {
+        if (severity !== "warn") throw new Error(message);
+        warnings.add(String(message));
+      },
       get_abcmodel: (first, voices) => {
         requireSafeRepeat(first, constants);
         const symbols = new Map(), barMarkers = new Set(), markers = [];
@@ -362,11 +389,11 @@ const ReviewPlayback = (() => {
         }
       }
     });
-    parser.tosvg("playback-accompaniment", text);
+    withOverlayKeys(parser).tosvg("playback-accompaniment", text);
     return {events: result, warnings: [...warnings]};
   }
 
-  return {initialBpm, repeatWarning, playbackWarning, audioEvents, timeline, activeAt, fromSelection, writtenEvents, accompaniment};
+  return {withOverlayKeys, initialBpm, repeatWarning, playbackWarning, audioEvents, timeline, activeAt, fromSelection, writtenEvents, accompaniment};
 })();
 
 if (typeof module === "object") module.exports = ReviewPlayback;

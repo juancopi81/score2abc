@@ -170,6 +170,8 @@ Done when: evaluation shows clear improvement over M1 baseline and meter validit
 
 Goal: easy correction for remaining errors with patches fed back into the dataset.
 
+- [x] Package all 95 available works in [private edition 1.1](COLLECTION_EDITION.md) with preserved ABCs, source images, independent playback checks, structured credits, per-asset selection and verified activation. Seven works carry musician approval.
+- [x] Release 1.1.1 with three evidence-backed composer merges and seven bilingual reference labels. Keep the original credits, previous person IDs and all musical files.
 - [x] Add a read-only collection review queue with La Chata, Estrella and Celina as the next reviews, current saved questions, and explicit source/editorial decision instructions. See `docs/REVIEW_PLAN_20261118.md`.
 - [x] Back up all 19 saved reviews with available histories and linked musical evidence, verify a full archive restore, and export the seven exact approved editions as a private versioned preview. Preserve source/editorial distinctions and reject concurrent saves; see `docs/CHECKPOINT_20261118.md`. This does not complete canonical event import or public dataset publication.
 

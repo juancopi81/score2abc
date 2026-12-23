@@ -11,6 +11,61 @@ needs_renderer = pytest.mark.skipif(not RENDERER, reason="optional local ABC ren
 
 
 @needs_renderer
+def test_overlay_key_changes_preserve_accidentals_and_other_voices():
+    header = "X:1\nM:3/4\nL:1/4\nK:C\n"
+    text = header + "c3 & F3 | [K:D] c3 & F3 |]\n"
+    result = normalize_abc(text, include_performance=True)
+    played = result.pop("performance")
+    assert result == normalize_abc(text)
+    assert [(e["bar"], e["midi"]) for e in played["melody"]] == [(1, 72), (1, 65), (2, 73), (2, 66)]
+    assert result["valid"], result["errors"]
+    assert result["route"] == [1, 2]
+    assert [[n["pitch_midi"] for n in m["notes"]] for m in result["measures"]] == [
+        [72, 65],
+        [73, 66],
+    ]
+    result = normalize_abc(header + "c3 & F3 & B3 | [K:D] c3 & =F3 & C3 | [K:C] c3 & F3 & C3 |]\n")
+    assert result["valid"], result["errors"]
+    assert [[n["pitch_midi"] for n in m["notes"]] for m in result["measures"]] == [
+        [72, 65, 71],
+        [73, 65, 61],
+        [72, 65, 60],
+    ]
+
+
+@needs_renderer
+def test_grace_playback_keeps_the_written_onset_and_belongs_to_its_visit():
+    text = "X:1\nM:3/4\nL:1/4\nK:C\nG3 | {ab}c2 d |]\n"
+    score = normalize_abc(text, include_performance=True)
+    assert score["valid"]
+    assert score["route"] == [1, 2]
+    first = score["measures"][1]["notes"][0]
+    assert (first["onset_ticks"], first["duration_ticks"]) == (0, 768)
+    perf = score["performance"]
+    assert [n["bar"] for n in perf["melody"]] == [1, 2, 2, 2, 2]
+    assert perf["visits"][1]["time"] == perf["melody"][1]["time"] == 1.5
+    assert perf["melody"][3]["time"] > 1.5
+
+
+@needs_renderer
+def test_tuplet_heads_use_the_measure_clock_and_keep_unequal_lengths():
+    score = normalize_abc("X:1\nM:3/4\nL:1/8\nK:C\n(3[CE]DF [G2C] [F2B] |]\n")
+    assert score["valid"]
+    bar = score["measures"][0]
+    assert bar["duration_ticks"] == 1152
+    assert sorted((n["onset_ticks"], n["duration_ticks"]) for n in bar["notes"]) == [
+        (0, 128),
+        (0, 128),
+        (128, 128),
+        (256, 128),
+        (384, 192),
+        (384, 384),
+        (768, 192),
+        (768, 384),
+    ]
+
+
+@needs_renderer
 def test_equivalent_layout_and_note_lengths_normalize_identically():
     a = 'X:1\nT:One\nM:3/4\nL:1/4\nK:C\n"C"[CE]2 z | D E F |]\n'
     b = 'X:1\nT:Two\nM:3/4\nL:1/8\nK:C\n% layout\n"C"[CE]4 z2|\nD2 E2 F2|]\n'

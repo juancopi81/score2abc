@@ -5,7 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
-const {abc} = JSON.parse(fs.readFileSync(0, "utf8"));
+const {abc, include_performance} = JSON.parse(fs.readFileSync(0, "utf8"));
 const errors = [], warnings = [];
 const result = {
   schema_version: 1, valid: false, errors, warnings, ticks_per_quarter: 384,
@@ -35,7 +35,7 @@ if (!errors.length) {
       {timeout: 3000});
     const C = context.abc2svg.C;
     let tunes = 0;
-    new context.abc2svg.Abc({
+    playback.withOverlayKeys(new context.abc2svg.Abc({
       img_out: () => {},
       read_file: () => {throw new Error("Includes are not allowed.");},
       errbld: (severity, message) => (severity === "warn" ? warnings : errors).push(String(message)),
@@ -44,8 +44,11 @@ if (!errors.length) {
         if (tunes !== 1) return;
         normalizeModel(first, voices, C, context.ToAudio, playback);
       },
-    }).tosvg("score-eval.abc", abc);
+    })).tosvg("score-eval.abc", abc);
     if (tunes !== 1) errors.push("The renderer must parse exactly one tune.");
+    if (include_performance && !errors.length && result.route_status === "resolved") {
+      result.performance = performance(context, playback);
+    }
   } catch (error) {
     errors.push("Renderer rejected notation: " + String(error.message || error));
   }
@@ -53,10 +56,49 @@ if (!errors.length) {
 result.valid = errors.length === 0;
 process.stdout.write(JSON.stringify(result));
 
+// Use a fresh model with sounding ties. The written pass above deliberately
+// unties heads to identify pitches and the start of every visited bar.
+function performance(context, playback) {
+  const {Abc, C} = context.abc2svg;
+  const {visits, locations} = result;
+  delete result.visits;
+  delete result.locations;
+  let bpm, playing;
+  playback.withOverlayKeys(new Abc({
+    img_out: () => {},
+    read_file: () => { throw new Error("Includes are not allowed."); },
+    // The first pass already reported any non-fatal warnings.
+    errbld: (severity, message) => {
+      if (severity !== "warn") throw new Error(message);
+    },
+    get_abcmodel: (first, voices) => {
+      bpm = playback.initialBpm(first, C);
+      playing = playback.audioEvents(context.ToAudio, first, voices, C)
+        .filter(e => e[2] >= 0 && e[4] > 0);
+    },
+  })).tosvg("performance.abc", abc);
+  const {events: chords, warnings} = playback.accompaniment(Abc, context.ToAudio, C, abc);
+  const melody = playing.filter(e => e[3] > 0 && e[5] > 0)
+    .map(([index, time, , midi, duration, volume]) =>
+      ({index, time, midi, duration, volume, bar: locations[index]}));
+  const dur = Math.max(playing.reduce((end, e) => Math.max(end, e[1] + e[4]), 0),
+    chords.reduce((end, e) => Math.max(end, e.start + e.duration), 0));
+  return {bpm, dur, visits, locations, melody, chords, errors: [], warnings};
+}
+
 function normalizeModel(first, voices, C, ToAudio, playback) {
   const symbols = [];
   for (let s = first; s; s = s.ts_next) symbols.push(s);
-  const sounding = symbols.filter(s => s.type === C.NOTE || s.type === C.REST);
+  // ToAudio borrows time from a grace note's neighbour, mutating that
+  // symbol's time and dur. Snapshot the written clock before conversion.
+  const sounding = symbols.filter(s => s.type === C.NOTE || s.type === C.REST)
+    .map(s => ({...s}));
+  const graceHeads = [];
+  for (const s of symbols) if (s.type === C.GRACE) {
+    for (let g = s.extra; g; g = g.next) {
+      if (g.type === C.NOTE) graceHeads.push({time: s.time, index: g.istart});
+    }
+  }
   if (!sounding.length) {errors.push("Notation has no notes or rests."); return;}
   const explicitBarsByVoice = new Map();
   for (const s of symbols.filter(s => s.type === C.BAR)) {
@@ -155,7 +197,10 @@ function normalizeModel(first, voices, C, ToAudio, playback) {
           errors.push(`Could not resolve all pitches in written measure ${i + 1}.`);
         }
         s.notes.forEach((n, j) => measure.notes.push({
-          onset_ticks: onset, duration_ticks: n.dur || s.dur,
+          // Individual head lengths are unscaled inside tuplets. Keep the
+          // relative lengths of unequal heads on the actual bar clock.
+          onset_ticks: onset, duration_ticks: s.in_tuplet && s.dur_orig && n.dur
+            ? Math.round(n.dur * s.dur / s.dur_orig) : n.dur || s.dur,
           pitch_midi: pitches[j] ?? null, voice: voice(s),
           tie_start: Boolean(ties.find(t => t[0] === n)?.[1]),
           tie_end: Boolean(n.tie_s),
@@ -203,9 +248,15 @@ function normalizeModel(first, voices, C, ToAudio, playback) {
     const start = boundaries[i], stop = boundaries[i + 1];
     const first = sounding.filter(s => s.time >= start && s.time < stop)
       .sort((a, b) => a.time - b.time || a.istart - b.istart)[0];
-    if (first) firstIndex.set(i + 1, first.istart);
+    const ornaments = graceHeads.filter(g => g.time >= start && g.time < stop);
+    for (const g of ornaments) sourceMeasure.set(g.index, i + 1);
+    // A leading grace belongs to this visit, even when the principal note
+    // is delayed. Its source offset identifies the first sounding attack.
+    const leading = ornaments.find(g => g.time === start);
+    if (first) firstIndex.set(i + 1, leading?.index ?? first.istart);
   }
   const route = [];
+  const visits = [];
   let lastVisit = null;
   for (const event of played) {
     const [index, time, instrument, , duration] = event;
@@ -213,10 +264,17 @@ function normalizeModel(first, voices, C, ToAudio, playback) {
     const measure = sourceMeasure.get(index);
     if (!measure || index !== firstIndex.get(measure)) continue;
     const visit = `${measure}:${time}`;
-    if (visit !== lastVisit) {route.push(measure); lastVisit = visit;}
+    if (visit !== lastVisit) {
+      if (include_performance) visits.push({measure, time, index});
+      route.push(measure); lastVisit = visit;
+    }
   }
   if (route.length && new Set(route).size === measures.length) {
     result.route = route; result.route_status = "resolved";
+    if (include_performance) {
+      result.visits = visits;
+      result.locations = Object.fromEntries(sourceMeasure);
+    }
     result.counts.performed_measures = route.length;
   } else {result.route_status = "unsupported"; warnings.push("Playback route has no resolved measures.");}
 }

@@ -1,0 +1,276 @@
+"""A small synthetic collection. No private sources or network access."""
+
+import shutil
+from pathlib import Path
+
+import pytest
+
+from score2abc import edition
+
+needs_renderer = pytest.mark.skipif(
+    not (shutil.which("node") and shutil.which("abc2svg")), reason="needs local ABC renderer"
+)
+ABC = (
+    "X:1\nT:Example\nN:private\nS:local\n% note\nP:ABA\nM:3/4\nL:1/4\n"
+    "Q:1/4=100\nK:C\nP:A\nc3 & F3 |\nP:B\n[K:D][Q:1/4=90] c3 & F3 |]\n"
+)
+
+
+def test_editorial_choices_use_version_instead_of_button_order():
+    choice = {
+        "comparison": [{"version": "other", "name": "F"}, {"version": "proposal", "name": "G"}],
+        "id": "1.1.1",
+        "bar": 1,
+        "title": "Pitch",
+        "source": "Staff",
+        "confidence": "High on repeat",
+        "musical_reason": "Repeat",
+        "cue_seconds": 0,
+        "priority": True,
+    }
+    (result,) = edition.editorial_decisions({"decisions": [choice]})
+    assert (result["adopted"], result["alternatives"], result["confidence"]) == ("G", ["F"], "high")
+    choice["comparison"][0]["version"] = "proposal"
+    with pytest.raises(ValueError):
+        edition.editorial_decisions({"decisions": [choice]})
+
+
+def test_asset_must_be_a_file_inside_the_library(tmp_path):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    outside = tmp_path / "outside"
+    outside.write_text("private")
+    (lib / "alias").symlink_to(outside)
+    for name in ("alias", "../outside", str(outside), "missing"):
+        with pytest.raises(ValueError):
+            edition.asset(lib, name)
+
+
+@needs_renderer
+def test_clean_download_keeps_form_tempo_and_inline_keys():
+    score = edition.normalize_abc(ABC, include_performance=True)
+    perf = score.pop("performance")
+    clean = edition.check_download(ABC, score, perf)
+    assert clean == ABC.replace("N:private\nS:local\n% note\n", "")
+    fields = edition.music_fields(ABC, score, perf, "editorial")
+    assert fields["route"] == [1, 2, 1]
+    assert [x["key"] for x in fields["key_signatures"]] == ["C", "D"]
+    assert [(x["bar"], x["bpm"]) for x in fields["tempo"]["marks"]] == [(1, 100), (2, 90)]
+    with pytest.raises(ValueError, match="tempo|performed"):
+        edition.check_download(ABC.replace("100", "110"), score, perf)
+
+
+def fixture_release(root: Path) -> dict:
+    lib = root / "library"
+    lib.mkdir(parents=True)
+    canonical = edition.normalize_abc(ABC, include_performance=True)
+    perf = canonical.pop("performance")
+    row = {
+        "edition_id": "edition-a",
+        "collection_id": "volume",
+        "work_id": "a",
+        "id": 1,
+        "edition_revision": 1,
+        "approved": False,
+        "revision": None,
+        "status": "draft",
+        "title": "Example",
+        "credits": [{"person_id": "one"}],
+        "composer": "Composer",
+        "composer_certainty": "as_credited",
+        "author": "Composer",
+        "genre": "Waltz",
+        "country": "CO",
+        "country_scope": "collection",
+        "work_country": None,
+        "slug": "test",
+        "tonal_center": None,
+        "tonal_note": None,
+        "book_url": None,
+        "book_pages": [],
+        "book_page": None,
+        "links": [],
+        "partial_bars": [],
+        "partial_joins": [],
+        "bar_exceptions": [],
+        "meter_errors": [],
+        "chord_symbols": "none_visible_in_manuscript",
+        "has_simultaneous_pitches": True,
+        "instrumentation": None,
+        "decision_count": 0,
+        "written": 2,
+        "played": 3,
+        "seconds": perf["dur"],
+        "bpm": perf["bpm"],
+        "pages": 1,
+        "images": ["source.png"],
+        "publication": {k: "pending" for k in ("metadata", *edition.ASSETS)},
+        **edition.music_fields(ABC, canonical, perf, "editorial"),
+    }
+    for name in (
+        "abc",
+        "notes",
+        "scan",
+        "score",
+        "audio",
+        "canonical",
+        "events",
+        "alignment",
+        "editorial",
+        "download",
+    ):
+        row[name] = f"work.{name}"
+        (lib / row[name]).write_text(name)
+    for name in ("source.png", "index.html", "metadata.parquet"):
+        (lib / name).write_text("fixture")
+    (lib / row["abc"]).write_text(ABC)
+    (lib / row["download"]).write_text(edition.download_abc(ABC))
+    edition.write_json(lib / row["canonical"], canonical)
+    edition.write_json(lib / row["events"], perf)
+    edition.write_json(lib / row["notes"], dict(route=row["route"], private="secret"))
+    edition.write_json(
+        lib / row["alignment"],
+        dict(edition_id="edition-a", bars=[{"written_bar": 1}, {"written_bar": 2}]),
+    )
+    edition.write_json(lib / row["editorial"], dict(edition_id="edition-a", decisions=[]))
+    row["hashes"] = {
+        p.name: edition.digest(p)
+        for p in lib.iterdir()
+        if p.name not in ("index.html", "metadata.parquet")
+    }
+    for key in ("abc", "scan", "score", "audio"):
+        row[("source" if key == "scan" else key) + "_sha256"] = row["hashes"][row[key]]
+    catalog = dict(
+        edition=root.name,
+        schema_version="1.1",
+        release_version="1.1",
+        predecessor="old",
+        works=[row],
+        people=[{"person_id": "one"}, {"person_id": "other"}],
+        compositions=[{"work_id": "a"}],
+        collections=[{"collection_id": "volume"}],
+    )
+    edition.write_json(lib / "catalog.json", catalog)
+    playback = dict(
+        edition_id="edition-a",
+        written=canonical["counts"]["noteheads"],
+        visits=3,
+        attacks=len(perf["melody"]),
+        inputs={
+            k: row["hashes"][row[k]] for k in ("abc", "canonical", "events", "notes", "download")
+        },
+    )
+    edition.write_json(root / "checks/playback.json", {"results": [playback]})
+    edition.write_json(
+        root / "checks/final.json",
+        dict(status="pass", works=1, catalog_sha256=edition.digest(lib / "catalog.json")),
+    )
+    edition.seal(root)
+    return row
+
+
+def repin(root):
+    pins = {
+        str(p.relative_to(root)): edition.digest(p)
+        for p in root.rglob("*")
+        if p.is_file() and p.name != "release.json"
+    }
+    edition.write_json(
+        root / "release.json", dict(edition=root.name, status="complete", sha256=pins)
+    )
+
+
+@needs_renderer
+def test_retired_composer_ids_and_bilingual_links(tmp_path):
+    root = tmp_path / "new"
+    fixture_release(root)
+    lib = root / "library"
+    path = lib / "catalog.json"
+    catalog = edition.read_json(path)
+    one, other = catalog["people"]
+    one["previous_ids"] = ["retired"]
+    row = catalog["works"][0]
+    link = {"url": "https://example.org/", "reader_label": {"es": "Partitura", "en": "Score"}}
+    row["links"] = [link]
+
+    def check():
+        edition.write_json(path, catalog)
+        edition.validate_catalog(lib)
+
+    check()
+    for invalid in (["one"], ["retired"], ["a", "a"], [" "], "not-a-list"):
+        other["previous_ids"] = invalid
+        with pytest.raises(ValueError, match="previous"):
+            check()
+    other["previous_ids"] = []
+    row["credits"][0]["person_id"] = "retired"
+    with pytest.raises(ValueError, match="Unresolved contributor"):
+        check()
+    row["credits"][0]["person_id"] = "one"
+    for invalid in ({"es": "Partitura"}, {"es": " ", "en": "Score"}, "Score", None):
+        link["reader_label"] = invalid
+        with pytest.raises(ValueError, match="bilingual"):
+            check()
+    row["links"] = [{"url": "https://example.org/", "label": "Original research note"}]
+    check()  # 1.1 libraries still verify.
+
+
+@needs_renderer
+def test_only_verified_successors_can_replace_latest(tmp_path):
+    root = tmp_path / "new"
+    row = fixture_release(root)
+    with pytest.raises(ValueError, match="unsealed"):
+        edition.seal(root)
+    latest = tmp_path / "latest"
+    latest.symlink_to("old")
+    check = root / "checks/playback.json"
+    original = check.read_bytes()
+    edition.write_json(check, {"results": []})
+    repin(root)
+    with pytest.raises(ValueError, match="playback"):
+        edition.activate(root)
+    assert latest.readlink() == Path("old")
+    check.write_bytes(original)
+    repin(root)
+    edition.activate(root)
+    assert latest.readlink() == Path("new")
+    edition.activate(root)
+    next_root = tmp_path / "other"
+    fixture_release(next_root)
+    with pytest.raises(ValueError, match="predecessor"):
+        edition.activate(next_root)
+    assert latest.resolve() == root
+    (root / "library" / row["audio"]).write_text("edited")
+    with pytest.raises(ValueError, match="Changed release"):
+        edition.verify_release(latest)
+
+
+@needs_renderer
+def test_subset_is_explicit_private_by_default_and_rebinds_offsets(tmp_path):
+    lib = tmp_path / "release" / "library"
+    row = fixture_release(lib.parent)
+    out = tmp_path / "subset"
+    requested = {"edition-a": ["abc", "events"]}
+    for bad in (requested, {"missing": ["audio"]}, {"edition-a": ["notes"]}, {}):
+        with pytest.raises(ValueError):
+            edition.subset(lib, bad, out, preview=False)
+        assert not out.exists()
+    edition.subset(lib, requested, out, preview=True)
+    catalog = edition.read_json(out / "catalog.json")
+    assert catalog["scope"] == "private_preview"
+    assert catalog["people"] == [{"person_id": "one"}]
+    (result,) = catalog["works"]
+    assert "scan" not in result and "audio" not in result
+    assert set(result["hashes"]) == {row["download"], row["events"], result["notes"]}
+    assert "secret" not in (out / result["notes"]).read_text()
+    clean = (out / result["abc"]).read_text()
+    assert result["tempo"]["marks"][0]["abc_offset"] == clean.index("Q:")
+    assert "private" not in clean
+    assert (
+        edition.read_json(out / result["events"])
+        == edition.normalize_abc(clean, include_performance=True)["performance"]
+    )
+    with pytest.raises(ValueError, match="new path"):
+        edition.subset(lib, requested, out, preview=True)
+    with pytest.raises(ValueError, match="outside"):
+        edition.subset(lib, requested, lib / "inside", preview=True)

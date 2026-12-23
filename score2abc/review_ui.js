@@ -220,6 +220,7 @@ function renderNotation() {
     });
     // Number written bars continuously across endings without changing the source text.
     // Keep fonts local: the separate playback parsers replace abc2svg's shared stylesheet.
+    ReviewPlayback.withOverlayKeys(abc);
     abc.tosvg("layout", `%%fullsvg review\n%%partsbox true\n%%measurenb 0\n%%contbarnb true\n%%pagewidth ${Math.max(320, $("notation").clientWidth - 34)}px\n%%leftmargin 8px\n%%rightmargin 8px\n`);
     abc.tosvg("review", text);
     if (!errors.length && !playbackWarning && typeof ToAudio !== "undefined") {

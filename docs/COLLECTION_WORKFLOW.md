@@ -3,6 +3,10 @@
 Goal: finish the 100-melody collection through assisted transcription and human
 musical review. A complete, source-checked score is the unit of delivery.
 
+The [edition guide](COLLECTION_EDITION.md) describes the complete private set
+of 95 available works, its catalog and publication controls. The December 22
+handoff below records the earlier queue and pilot.
+
 ## Rumichaca reference update · December 22, 2026
 
 The [collection handoff](COLLECTION_HANDOFF_20261222.md) summarizes the queue,
