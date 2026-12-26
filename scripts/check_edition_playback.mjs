@@ -29,7 +29,36 @@ const group = (events, visits, clock, field) => {
   }
   return groups.map(list => list.sort((a,b) => a-b));
 };
+
+// ABCJS performs trills that abc2svg represents by a single sustained attack.
+// Check each complete alternating run before counting it as one written note.
+// Keep simultaneous parts, grace notes and every unmarked attack in the comparison.
+function principalAttacks(timeline, sounds, title) {
+  const extra = new Set();
+  for (const part of ["melody", "under", "second"]) {
+    for (const note of timeline[part] ?? []) {
+      if (!note.trill) continue;
+      const end = note.time + note.length;
+      const run = sounds.filter(s => s.time >= note.time - 1e-6 && s.time < end - 1e-6 &&
+        (s.midi === note.midi || s.midi === note.trill));
+      const label = title + " trill at " + note.time;
+      assert.ok(run.length >= 3 && run.length % 2 === 1, label);
+      let next = note.time;
+      for (const [i, s] of run.entries()) {
+        assert.ok(!extra.has(s) && s.length > 0 && Math.abs(s.time - next) < 1e-6, label);
+        assert.equal(s.midi, i % 2 ? note.trill : note.midi, label);
+        next = s.time + s.length;
+        if (i) extra.add(s);
+      }
+      assert.ok(Math.abs(next - end) < 1e-6, label);
+    }
+  }
+  return sounds.filter(s => !extra.has(s));
+}
 const results = [];
+// Quintuplets can start on fractional ticks. Remove only floating-point
+// noise from the two readers' clocks, retaining sub-tick onset differences.
+const onset = ticks => Math.round(ticks * 1e6) / 1e6;
 for (const r of catalog.works) {
   const canon = json(r.canonical);
   const perf = json(r.events);
@@ -53,19 +82,20 @@ for (const r of catalog.works) {
     const at = n.voice ? n.at : elapsed[n.bar];
     if (!n.voice) elapsed[n.bar] += n.beats;
     for (const pitch of n.pitches) {
-      heads[n.bar].push([n.voice, Math.round(384*at), Math.round(384*n.beats), pitch]);
+      heads[n.bar].push([n.voice, onset(384*at), Math.round(384*n.beats), pitch]);
     }
   }
   for (const [i, bar] of canon.measures.entries()) {
     assert.equal(Math.round(384*elapsed[i]), bar.duration_ticks, r.title + " bar " + (i+1));
     const expected = bar.notes.map(n => {
       assert.match(n.voice, /^1o*$/, "The ABCJS check supports one staff with overlays");
-      return [n.voice.length - 1, n.onset_ticks, n.duration_ticks, n.pitch_midi];
+      return [n.voice.length - 1, onset(n.onset_ticks), n.duration_ticks, n.pitch_midi];
     });
     assert.deepEqual(heads[i].sort(), expected.sort(), r.title + " written bar " + (i+1));
   }
   const t = buildTimeline(score, tune.info);
-  const sounded = arrange(t, tune.info).filter(n => n.part === "melody");
+  const melody = arrange(t, tune.info).filter(n => n.part === "melody");
+  const sounded = principalAttacks(t, melody, r.title);
   assert.deepEqual(t.visits.map(v=>v.bar+1), canon.route, r.title + " route");
   const left = group(sounded, t.visits, "start", "midi");
   const right = group(perf.melody, perf.visits, "time", "midi");

@@ -48,6 +48,21 @@ def test_grace_playback_keeps_the_written_onset_and_belongs_to_its_visit():
 
 
 @needs_renderer
+def test_leading_grace_chord_does_not_move_the_written_section_boundary():
+    header = "X:1\nP:ABA\nM:2/4\nL:1/4\nK:C\n"
+    score = normalize_abc(header + "[P:A] {[EG]}[DF]2 | [P:B] A2 |]\n", include_performance=True)
+    assert score["route"] == [1, 2, 1]
+    assert [v["time"] for v in score["performance"]["visits"]] == [0, 1, 2]
+    assert [n["onset_ticks"] for n in score["measures"][0]["notes"]] == [0, 0]
+    notes = score["performance"]["melody"]
+    assert [n["midi"] for n in notes] == [64, 67, 62, 65, 69, 64, 67, 62, 65]
+    assert notes[5]["time"] == notes[6]["time"] == 2 < notes[7]["time"]
+    # A label actually written inside the bar still prevents a physical-bar route.
+    invalid = normalize_abc(header + "[P:A] E [P:B] F | A2 |]\n")
+    assert invalid["route_status"] == "unsupported"
+
+
+@needs_renderer
 def test_tuplet_heads_use_the_measure_clock_and_keep_unequal_lengths():
     score = normalize_abc("X:1\nM:3/4\nL:1/8\nK:C\n(3[CE]DF [G2C] [F2B] |]\n")
     assert score["valid"]

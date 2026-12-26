@@ -93,6 +93,9 @@ function normalizeModel(first, voices, C, ToAudio, playback) {
   // symbol's time and dur. Snapshot the written clock before conversion.
   const sounding = symbols.filter(s => s.type === C.NOTE || s.type === C.REST)
     .map(s => ({...s}));
+  // A part label can be attached to the principal note of a leading grace.
+  // Its written boundary must survive the same playback delay.
+  const partStarts = symbols.filter(s => s.part).map(s => s.time);
   const graceHeads = [];
   for (const s of symbols) if (s.type === C.GRACE) {
     for (let g = s.extra; g; g = g.next) {
@@ -238,7 +241,7 @@ function normalizeModel(first, voices, C, ToAudio, playback) {
     performed_measures: null,
   };
   if (!played) return;
-  if (symbols.some(s => s.part && !boundaries.includes(s.time))) {
+  if (partStarts.some(time => !boundaries.includes(time))) {
     result.route_status = "unsupported";
     warnings.push("A section label begins inside a written measure; physical-bar route is unsupported.");
     return;
