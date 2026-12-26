@@ -27,7 +27,7 @@ borrador. No redistribuyas estos materiales.
 transcriptions prepared in score2abc for Tinta y Aire. A musician has approved
 $approved of the $works transcriptions. The other $drafts are editorial drafts.
 Keep the repository and its history private. Approval concerns the music.
-It grants no permission to publish or redistribute any asset.
+It grants no permission to publish or redistribute any asset.$listing_note
 
 ## Choose what to download
 

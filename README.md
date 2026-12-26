@@ -14,11 +14,20 @@ pages, render the score, play the route, compare readings and verify delivery.
 | Revisit a draft or preserve an approval | [Review and history](docs/REVIEW.md) |
 | Compare readings or evaluate a new model | [Evaluation](docs/EVALUATION.md) |
 | Build, verify or select a dataset for the website | [Editions](docs/COLLECTION_EDITION.md) |
+| Combine collections, record permissions and preview a release | [Tinta y Aire songbook](docs/SONGBOOK.md) |
 
 **A Puño y Letra** has a complete private edition of the 95 available works.
-Version 1.1.2 contains seven musician approvals and 88 editorial drafts.
+Version 1.1.5 contains seven musician approvals and 88 editorial drafts.
+The [public selection](docs/COLLECTION_EDITION.md#public-manuscripts-and-transcriptions)
+contains 14 playable works. Its catalog also lists 81 works awaiting permission
+by name and credit only. Musical approval, AI review and publication permission
+are recorded separately.
 The older editing desk holds 22 saves. The catalog in
-`out/collection/latest/library` is the performing edition. A fresh clone
+`out/collection/latest/library` is the A Puño y Letra performing edition.
+The [songbook](docs/SONGBOOK.md) reads pinned collections and one private
+permission sheet to generate separate private and public directories.
+The [public Tinta y Aire dataset](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.0.1)
+starts with this selection. A fresh clone
 contains the tools and tests. The full library, sources, drafts and historical
 sessions stay in the private workspace.
 

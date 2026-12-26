@@ -1,13 +1,20 @@
-# Private collection editions
+# Collection editions
 
-Use `out/collection/latest/library/catalog.json` for local development. Resolve
+For multi-collection builds use the [songbook master](SONGBOOK.md). For work on
+A Puño y Letra use `out/collection/latest/library/catalog.json`. Resolve
 the symlink once at build start and record the edition name and catalog SHA-256.
 For a reproducible build pin the concrete directory. The first private 1.1
 release is `a_puno_y_letra_1_1`. Release `a_puno_y_letra_1_1_1` updates its
 composer identities and reference labels while retaining schema 1.1. Release
 `a_puno_y_letra_1_1_2` revises five drafts and one source credit, preserving
-schema 1.1 and all seven approved ABCs. Earlier releases and the live review
-desk remain independent.
+schema 1.1 and all seven approved ABCs. Release `a_puno_y_letra_1_1_3`
+updates one draft and two display names and records per-asset permission for
+14 entries. Release `a_puno_y_letra_1_1_4` corrects a title, records an
+alternative title and documents the review of the 14 pieces. Its music and
+musician approvals match 1.1.3. Release `a_puno_y_letra_1_1_5` revises one
+draft and one attribution, preserves all seven approvals and adds permission
+for short catalog listings. The complete library remains private. Earlier
+releases and the live review desk remain independent.
 
 ## Catalog 1.1
 
@@ -29,6 +36,31 @@ works or editions explicitly. An alternative attribution has its own role.
 The legacy `author`, `slug` and `notes` are adapters. Prefer `composer`,
 `composer_certainty`, `credits`, `book_url`, `book_pages` and `links`.
 Country code `CO` applies to the collection. `work_country` can be unknown.
+
+### Titles and review in release 1.1.4
+
+Display `title`. Index its `alternative_titles` list for search. The list is
+available on works and compositions and in the tabular views. Older releases
+may omit it. Use the file paths in the catalog directly. In particular,
+entry 98 is *Villavicencio*. It retains *Fiesta en Villavo* as an alternative
+title and in filenames for compatibility. Its revised ABC heading changes
+the hash and shifts text offsets, so use the hash for the requested release.
+Its `credits[].source` is `published_index`. The manuscript credit is clipped.
+
+The optional fields below describe an editorial pass. A null or missing
+field does not rule out other reviews. In 1.1.4, the 14 public entries carry
+the documented 1.1.3 pass. The other 81 entries have null review fields.
+
+| Field | Meaning |
+| --- | --- |
+| `review_release` | Release on which the recorded review took place |
+| `visual_reviewer`, `listening_reviewer` | Who performed each check, `ai` or `human` |
+| `listening_scope` | `full_route_with_and_without_written_chords` or `excerpts` |
+| `approved`, `revision` | Separate musician approval and its desk revision |
+
+An AI review never grants musician approval. Preserve the release and scope
+only for the material reviewed. After a musical change, record the new
+review or leave those fields null until the review is complete.
 
 ### Composer identities and reference labels in release 1.1.1
 
@@ -87,7 +119,7 @@ readings have different evidentiary status from hand-labelled source notes.
 ## Build a private edition
 
 Keep a private input directory with a catalog specification and the prepared
-source assets. The full 1.1.2 `library/catalog.json` is a working example.
+source assets. The full 1.1.4 `library/catalog.json` is a working example.
 Keep the original index, review sessions, musical arrangements and release
 notes in their original directories. They are historical materials. The
 generic builder makes a compact private listening index. It never changes
@@ -132,7 +164,11 @@ assets and creates JSON, CSV and Parquet projections. It runs the site's
 ABCJS reader, checks noteheads, voice, onset, duration, route and performed
 pitches, builds into a temporary directory and reparses both localized
 downloads. Its website report also covers composer joins and bilingual
-source labels. The current reader supports one staff with overlays.
+source labels. The current reader supports one staff with overlays. The
+written position of a part label survives a grace delay. For a marked trill,
+the checker verifies alternating pitches, continuous timing and the return to
+the principal pitch before comparing that attack with the sustained note in
+the reference. Grace attacks still count individually.
 Playback checks do not certify original source accuracy, accompaniment,
 sound quality or musical approval.
 
@@ -214,3 +250,71 @@ cmp "$LOCAL_RECEIPT" "$DOWNLOAD_RECEIPT"
 Both commands verify the sealed source, test the site's playback against its
 report and rebuild both languages in a temporary folder. Keep the same website
 checkout and exporter for receipt comparison. The Parquet split is `collection`.
+
+## Public manuscripts and transcriptions
+
+The [A Puño y Letra v1.1.5 dataset](https://huggingface.co/datasets/juancopi81/a-puno-y-letra/tree/v1.1.5)
+contains 14 playable works. Five have musician approval and nine have AI
+review only. Its catalog lists 81 more works awaiting permission. See the
+[license by component](https://huggingface.co/datasets/juancopi81/a-puno-y-letra/blob/v1.1.5/LICENSE.md)
+for the scope of CC BY 4.0.
+
+Use a separate repository with a clean history. Keep the full private repository
+private. The public site takes the directory containing the selected
+`catalog.json`. Never point a public build at `latest/library`. Publication
+permission and musician review are independent.
+
+Supply a selection as above with exactly `["abc", "images", "alignment"]` for
+each ID. The exporter verifies the sealed edition and all four permissions
+including metadata. Prepare a reviewed dataset card and license in a separate
+directory. Document the rights for each component, including images embedded
+in Parquet. Use the same PyArrow environment for both checks.
+
+Generate both exports from the same sealed private edition. With
+`--include-pending`, the public exporter lists an unselected edition only
+when its private `publication.listing` is explicitly `cleared`. All asset
+permissions remain independent. Omitting the flag reproduces the previous
+export format. A newly selected work is excluded from the waiting list.
+
+The top-level `pending_works` list in `catalog.json` contains only `id`,
+`edition_id`, `work_id`, `collection_id`, `title`, `alternative_titles`, `genre`,
+`composer`, `composer_certainty` and `credits`. Credit fields are `person_id`,
+`name`, `role`, `certainty` and a categorical `source`. The accompanying
+`people` table includes each referenced person with only `person_id`, `name`
+and `aliases`. An indistinct unnamed credit can remain unresolved. Only
+`works` supplies music, files, maps, compositions and rows in the four
+Parquet views. Review the resulting ID sets and credit values before upload.
+
+```sh
+python3.11 scripts/export_public_dataset.py "$EDITION" "$SELECTION" "$CARD_DIR" \
+  "$NEW_DIR" ../tinta-y-aire --include-pending > "$LOCAL_RECEIPT"
+python3.11 scripts/export_public_dataset.py "$EDITION" "$SELECTION" "$CARD_DIR" \
+  "$CLEAN_DIR" ../tinta-y-aire --include-pending --verify-only > "$DOWNLOAD_RECEIPT"
+cmp "$LOCAL_RECEIPT" "$DOWNLOAD_RECEIPT"
+```
+
+Both commands run offline. The second checks a clean copy of the tagged
+download. Keep client caches, Hub-managed `.gitattributes` and receipts outside
+the copy. The exporter checks the website's scan copies and line references,
+then reparses both language downloads against the full edition. The receipt's
+`downloadTerms` records the website's current sharing setting. Review the
+site's public wording and download headers separately before deployment.
+
+| Hub configuration | Parquet path | Each row represents |
+| --- | --- | --- |
+| `metadata` | `metadata.parquet` | One transcription with identifiers and file paths |
+| `transcriptions` | `data/transcriptions.parquet` | One transcription including ABC text |
+| `images` | `data/images.parquet` | One manuscript page with PNG bytes |
+| `paired` (default) | `data/paired.parquet` | One page with the whole transcription and bar map |
+
+Each configuration has one `collection` split. Keep versions and views of a
+work together when creating evaluation splits. For individual files select
+`ABC/*.abc`, `Images/*.png` or `Alignments/*.json`. The public ABC is the
+clean download. The public catalog binds its offsets and `abc_sha256` to
+those bytes. Private releases since 1.1.3 keep the correspondence to editorial
+hashes in `checks/crosswalk.json`. Use the release version and edition ID to
+resolve a public correction before [opening a proposal](REVIEW.md).
+
+Before changing visibility with explicit approval, inspect the exact files
+and history, verify the tag in a fresh directory and load every configuration.
+Afterwards check anonymous selective downloads and the private repo's visibility.

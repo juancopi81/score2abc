@@ -18,12 +18,24 @@ const index = json(join(website, "tunes/index.json"));
 const stories = json(join(website, "stories.json"));
 const catalogText = read(join(library, "catalog.json"));
 const catalog = JSON.parse(catalogText);
+const cleared = catalog.scope === "cleared_selection";
+const openMode = index.sharing === "private" ? "open" : index.sharing;
+const downloadTerms = catalog.songbook_version ? (cleared ? openMode : "private") : index.sharing;
+
+function checkPages(out, id, record, manuscript) {
+  assert.equal(manuscript.pages.length, record.images.length);
+  for (const [i, page] of manuscript.pages.entries()) {
+    const copy = readFileSync(join(out, id, page.file));
+    assert.ok(copy.equals(readFileSync(join(library, record.images[i]))));
+  }
+  return manuscript.pages.length;
+}
 
 const room = mkdtempSync(join(tmpdir(), "score2abc-site-"));
 try {
   const out = join(room, "made");
   const data = build({ root: resolve(website), datasets: [{path: resolve(library)}],
-    out, ours: index.samples, stories });
+    out, ours: index.samples, stories, sharing: cleared ? openMode : "private" });
   assert.deepEqual(data.waiting, []);
   assert.deepEqual(data.silent, []);
   const [version] = data.libraries;
@@ -32,6 +44,20 @@ try {
   const pages = new Map(data.tunes.map(t => [t.id, t]));
   assert.equal(pages.size, catalog.works.length);
   assert.equal(data.tunes.length, pages.size);
+  if (cleared && catalog.pending_works) {
+    const listings = new Map(catalog.pending_works.map(r => [r.edition_id, r]));
+    assert.equal(listings.size, catalog.pending_works.length);
+    assert.equal(data.pending.length, listings.size);
+    for (const entry of data.pending) {
+      const row = listings.get(entry.id);
+      assert.ok(row && !pages.has(entry.id), entry.id);
+      assert.equal(entry.title, row.title);
+      assert.deepEqual(entry.composers, row.credits
+        .filter(c => c.role === "composer" && c.person_id).map(c => c.person_id));
+      listings.delete(entry.id);
+    }
+    assert.equal(listings.size, 0);
+  }
   for (const p of catalog.people) {
     const entry = data.people[p.person_id];
     assert.equal(entry.name, p.name);
@@ -39,17 +65,87 @@ try {
     assert.deepEqual(entry.previous ?? [], p.previous_ids ?? []);
   }
   const downloads = [];
+  const printed = { works: 0, incorrectSources: [], missingEditorialCredits: [],
+    mismatchedRegions: 0, regions: 0, mismatchedBars: 0, bars: 0, barDetails: [] };
   let captions = 0;
+  let scans = 0;
+  let mapped = 0;
+  let insertions = 0;
   for (const r of catalog.works) {
     const page = pages.get(r.edition_id);
+    assert.equal(page.title, r.title);
     assert.equal(page.work, r.work_id);
     assert.equal(page.collection, r.collection_id);
     assert.deepEqual(page.composers, r.credits.filter(c => c.role === "composer" && c.person_id)
       .map(c => c.person_id));
     const info = json(join(out, page.id, "tune.json"));
+    assert.equal(info.title, r.title);
     assert.equal(info.made.abc, r.abc_sha256);
     assert.equal(info.made.release, catalog.release_version);
     assert.equal(info.status, r.approved ? "approved" : "draft");
+    if (cleared) {
+      assert.equal(r.publication.metadata, "cleared");
+      assert.equal(r.publication.abc, "cleared");
+      if (r.alignment) assert.equal(r.publication.alignment, "cleared");
+      assert.equal(page.size.decisions, r.decision_count);
+      if (r.images) {
+        assert.equal(r.publication.images, "cleared");
+        scans += checkPages(out, page.id, r, info.manuscript);
+      }
+    }
+    if (r.source_kind === "printed_piano") {
+      printed.works++;
+      const languages = ["es", "en"];
+      if (languages.some(lang => !info.source[lang].includes(r.source_title) ||
+          info.source[lang].includes("Jaime Llano"))) printed.incorrectSources.push(page.id);
+      if (languages.some(lang => {
+        const copy = [info.source[lang], ...info.changes[lang]].join(" ");
+        return !/editorial|reducci[oó]n|reduction/i.test(copy) ||
+          !/chord|acorde/i.test(copy) || /tal cual de la colección|straight from the collection/i.test(copy);
+      })) printed.missingEditorialCredits.push(page.id);
+      if (r.images && r.alignment) {
+        const ms = info.manuscript;
+        if (!cleared) checkPages(out, page.id, r, ms);
+        const { systems, bars, display_page: display } = json(join(library, r.alignment));
+        assert.equal(ms.pages.length, 1);
+        assert.deepEqual([ms.pages[0].width, ms.pages[0].height], [display.width, display.height]);
+        if (!cleared) assert.equal(r.source_sha256, display.source_sha256);
+        for (const [i, s] of systems.entries()) {
+          printed.regions++;
+          const line = ms.lines[i];
+          if (line?.page !== s.page - 1 ||
+              JSON.stringify(line.area) !== JSON.stringify(s.area)) printed.mismatchedRegions++;
+        }
+        for (const b of bars) {
+          printed.bars++;
+          const i = systems.findIndex(s => s.page === b.page && s.system === b.system);
+          assert.ok(i >= 0, page.id);
+          if (ms.bars[b.bar - 1] !== i) {
+            printed.mismatchedBars++;
+            printed.barDetails.push({ id: page.id, title: r.title, bar: b.bar, written: b.written,
+              expected: b.system, actual: systems[ms.bars[b.bar - 1]]?.system ?? null });
+          }
+        }
+      }
+    } else if (cleared && r.images && r.alignment) {
+      const ms = info.manuscript;
+      const { systems, bars } = json(join(library, r.alignment));
+      assert.equal(ms.bars.length, r.written);
+      assert.equal(bars.length, r.written);
+      for (const b of bars) {
+        if (b.kind === "editorial_insertion") {
+          assert.equal(b.source_bar_id, null);
+          insertions++;
+          continue;
+        }
+        const line = ms.lines[ms.bars[b.written_bar - 1]];
+        const system = systems.find(s => s.page === b.page && s.system === b.system);
+        assert.ok(b.source_bar_id && line && system, page.id);
+        assert.deepEqual([line.page + 1, line.from + 1, line.to + 1],
+          [b.page, system.first_bar, system.last_bar]);
+        mapped++;
+      }
+    }
     const story = stories[r.work_id];
     if (story?.about) assert.deepEqual(info.about, story.about);
     if (r.book_url) assert.ok(info.elsewhere.some(x => x.url === r.book_url));
@@ -64,13 +160,19 @@ try {
     const raw = read(join(out, page.id, "download.abc"));
     assert.equal(raw, read(join(library, r.download ?? r.abc)));
     for (const language of ["es", "en"]) {
-      const { text } = abcFile(raw, info, language, index.sharing);
+      const { text } = abcFile(raw, info, language, downloadTerms);
       assert.ok(text.includes("N:" + r.edition_id + ", " + catalog.release_version));
       downloads.push({ id: page.id, language, text });
     }
   }
+  const missingTerms = catalog.collections.filter(c =>
+    !index.collections[c.collection_id]?.rights).map(c => c.collection_id);
   process.stdout.write(JSON.stringify({ catalog: version.catalog, pages: pages.size,
-    people: catalog.people.length, captions, downloads }));
+    people: catalog.people.length, captions, downloads,
+    ...(catalog.songbook_version && cleared && { missingTerms }),
+    ...(printed.works && { printed }),
+    ...(cleared && catalog.pending_works && { pending: data.pending.length }),
+    ...(cleared && { scans, mapped, insertions, downloadTerms }) }));
 } finally {
   rmSync(room, {recursive: true, force: true});
 }

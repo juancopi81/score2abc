@@ -55,10 +55,19 @@ def source():
 
 def test_hub_selection_keeps_both_abcs_and_drops_private_links():
     original = source()
+    original["works"][0].update(
+        alternative_titles=["Alias"],
+        visual_reviewer="ai",
+        listening_reviewer="ai",
+        listening_scope="excerpts",
+        review_release="1.1.3",
+    )
     data = export.projection(original, "source-hash")
     (row,) = data["works"]
     assert data["source_catalog_sha256"] == "source-hash"
     assert row["approved"] and row["revision"] == 7 and row["decision_count"] == 3
+    assert row["alternative_titles"] == ["Alias"]
+    assert row["listening_reviewer"] == "ai" and row["review_release"] == "1.1.3"
     assert row["hashes"][row["abc"]] == row["abc_sha256"] == "original"
     assert row["hashes"][row["download"]] == "download"
     assert len(row["hashes"]) == 7

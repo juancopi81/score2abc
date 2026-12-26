@@ -1,0 +1,124 @@
+# Tinta y Aire songbook
+
+One private master pins completed collection editions and holds the decisions
+about what may be shared. A build writes two independent directories. Only
+the files under `public/` are candidates for public distribution. Keep the
+master, the build root, the full export, review pages, checks, repository
+history and approval records private.
+
+The [public songbook](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.0.1)
+started at v1.0.0 with the 14 playable works and 81 listings of A Puño y Letra
+v1.1.5. Songbook v1.0.1 corrects the license heading and suggested credit.
+The music, listings, musician approvals and license terms are unchanged.
+The songbook and source collection versions serve different purposes.
+`release_version` identifies the songbook. Each work's `source_release` pins
+its collection edition. Existing collection tags and links remain valid.
+
+## Using the master
+
+Run from the project root with the [local tools](../README.md#local-setup).
+Building also uses PyArrow. The commands run locally and leave both
+`out/collection/latest` and the website checkout alone.
+
+```sh
+MASTER=out/songbook/master
+uv run python scripts/songbook.py plan "$MASTER"
+```
+
+A fresh checkout has no private materials. To initialize a **new** master,
+supply one or more verified source roots. Resolve the collection symlink
+once and use the portable piano edition with its manifest and pairs.
+
+```sh
+uv run python scripts/songbook.py init "$MASTER" out/collection/latest "$PIANO_EDITION"
+```
+
+The resulting `master.json` records relative paths, versions and hashes.
+The source editions stay in place. For a different source release use a
+fresh master directory. Reconcile rights with the prior sheet by stable
+ID and the actual affected files. Check prior withdrawals explicitly.
+Initialization reads the source permissions and never edits an existing sheet.
+
+Edit **only** `permissions.csv` for a clearance change. Preserve UTF-8, the
+header and each identity. Give each field one of `pending`, `withheld` or
+`cleared`. Record the basis for any new permission in the private
+`decision` column. A new grant without a decision stops the build.
+Blank or unknown values, duplicate records and missing works also stop it.
+
+| Decision | Public result |
+| --- | --- |
+| Both `metadata` and `abc` cleared | Playable edition with clean ABC and catalog metadata. |
+| Playable with `images`, `alignment` or `audio` cleared | Include only the individually cleared extras. Audio means the verified MP3. |
+| No playable edition and `listing` cleared | Only the identifiers, titles, genre and contributor credits in `pending_works`. |
+| Anything else | No entry. A person shared with another visible work can still appear. |
+
+For example, to release a transcription without reproducing the page, clear
+`metadata` and `abc` and withhold `images`. Decide separately about the map.
+Withdrawing a playable edition can leave a listing if `listing` remains cleared.
+A new build affects future releases only. It cannot take back existing downloads
+or old repository history. Musician approval has no effect on these permissions.
+
+## Build, inspect and sign off
+
+Use a new directory named after the songbook version on each pass. Supply a
+local copy of the previous public selection for a comparison. The example
+assumes the same arrangement of local folders as the first release.
+
+```sh
+NEXT=out/songbook/1.0.2
+uv run --with pyarrow python scripts/songbook.py build "$MASTER" "$NEXT" \
+  --website ../tinta-y-aire --baseline out/songbook/1.0.1/public \
+  --card-dir "$PUBLIC_DOCS"
+uv run python scripts/songbook.py verify "$MASTER" "$NEXT"
+```
+
+Omit `--baseline` for a first comparison without a reference. With no
+`--card-dir`, the build produces a local preview with sign-off disabled.
+For a release provide a reviewed `README.md` and `LICENSE.md`. Check version,
+file links, download views, review wording and the license for every component.
+The songbook license heading and suggested credit should identify the new
+songbook tag. Credit the underlying collection separately.
+
+- Open `REVIEW.html` locally to filter by title, composer, collection and
+  visibility. Review the exact public files, the names-only list and
+  `build.json` for changes in visibility, assets, metadata and approvals.
+- The checks cover source integrity, private playback, public selection,
+  both language downloads and printed-source handling. Inspect warnings in
+  `checks/private.json`. Printed attribution, editorial chord credit, mapping
+  or collection terms issues on the public side block sign-off.
+- The build captures both inputs in `checks/`. Rechecking the current master
+  catches drift in the pinned editions, the CSV or the delivered files.
+  Use the full digest the publisher has reviewed for the decision below.
+
+```sh
+uv run python scripts/songbook.py approve "$MASTER" "$NEXT" --digest "$REVIEWED_DIGEST"
+uv run python scripts/songbook.py verify "$MASTER" "$NEXT" --require-approval
+```
+
+The approval records an explicit publisher decision for these exact bytes.
+It is a local receipt. It grants no rights, changes no musical approvals and
+performs no network operation. Only after explicit publication approval,
+send the checked public file list to the intended public repository, tag the
+commit, restore the tag anonymously and verify its files, the four views
+and the website. Keep any private upload and website deployment separate.
+
+## Data and site integration
+
+Join collections, compositions, editions and people by `collection_id`,
+`work_id`, `edition_id` and `person_id`. A local number or title can repeat.
+Sort or filter on genre and composer without duplicating a score. Filenames
+include the edition ID. Read the paths in `catalog.json`.
+
+The full study export contains source images, bar maps, ABC, canonical and
+performed events and, for piano sources, a separate `piano` MusicXML path.
+Original PDFs, recordings and research notes stay in the source editions.
+`edition_revision` tracks editorial changes. `revision` records a musician's
+review when present. Printed reductions retain their own chord provenance
+and source bar counts. A lead sheet can return to an earlier written bar.
+A printed page uses `systems[].area` and explicit one-based `bars[].system`
+links. Do not derive the highlighted system from the ABC bar number.
+
+Each export has metadata and transcription views per playable edition.
+Images and paired views have one row per included page, so their counts can
+differ. Empty views are omitted. The transcription view is the default when
+any playable score lacks images. Listings appear only in the catalog.

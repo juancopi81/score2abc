@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from score2abc.assembly import _table_rows  # noqa: E402
 from score2abc.edition import (  # noqa: E402
+    EDITION_FIELDS,
     asset,
     digest,
     file_list,
@@ -32,13 +33,13 @@ alignment download abc_sha256 source_sha256""".split()
 EXTRA = """id author seconds pages partial_bars slug description instrumentation credits
 tonal_note book_page links bar_exceptions meter_errors partial_joins key_signatures metres
 tempo counts has_simultaneous_pitches source_pages manuscript_pages source_credit publication
-decision_count""".split()
+decision_count""".split() + list(EDITION_FIELDS)
 JOINS = {
     "collections": (
         "collection_id title country source_collection_id source_volume_sha256 source_credit"
     ),
     "people": "person_id name aliases identity previous_ids",
-    "compositions": "work_id title",
+    "compositions": "work_id title alternative_titles",
 }
 FILES = {
     "abc": ("ABC", ".abc"),
@@ -84,6 +85,14 @@ def card(data: dict, repo_id: str) -> str:
         raise ValueError("Expected a repository ID such as owner/dataset")
     works = data["works"]
     approved = sum(w["approved"] for w in works)
+    listing_note = ""
+    if any("listing" in w.get("publication", {}) for w in works):
+        listing_note = (
+            "\n\nEl permiso para anunciar una obra por su nombre no autoriza a publicar su música."
+            "\n\nA cleared `publication.listing` allows only a short catalog entry with names and "
+            "credits. Each score and image needs separate permission. The public selection is "
+            "generated separately from the same private edition."
+        )
     template = Path(__file__).with_name("private_dataset_card.md").read_text("utf-8")
     return Template(template).substitute(
         title=" · ".join(c["title"] for c in data["collections"]),
@@ -92,6 +101,7 @@ def card(data: dict, repo_id: str) -> str:
         works=len(works),
         approved=approved,
         drafts=len(works) - approved,
+        listing_note=listing_note,
         pages=sum(len(w["images"]) for w in works),
         repo_id=repo_id,
     )

@@ -14,6 +14,10 @@ from pathlib import Path
 from .score_eval_abc import normalize_abc
 
 SCHEMA = "1.1"
+# Optional fields added in 1.1.4. Keep older catalogs reproducible and never
+# infer how a review was performed from the musician's approval flag.
+REVIEW_FIELDS = ("review_release", "visual_reviewer", "listening_reviewer", "listening_scope")
+EDITION_FIELDS = ("alternative_titles", *REVIEW_FIELDS)
 # Only structured editorial decisions can be selected. Keep raw notes private.
 ASSETS = (
     "abc",
@@ -57,6 +61,34 @@ def asset(library: Path, name: str) -> Path:
 
 def file_list(row: dict, kind: str) -> list[str]:
     return row[kind] if kind == "images" else [row[kind]]
+
+
+def _validate_titles(record: dict) -> None:
+    titles = record.get("alternative_titles", [])
+    if not isinstance(titles, list) or any(
+        not isinstance(title, str) or not title.strip() or title != title.strip()
+        for title in titles
+    ):
+        raise ValueError("Invalid alternative titles")
+    folded = {title.casefold() for title in titles}
+    if len(folded) != len(titles) or record.get("title", "").strip().casefold() in folded:
+        raise ValueError("Duplicate alternative title")
+
+
+def _validate_review(row: dict) -> None:
+    release, visual, listener, scope = (row.get(k) for k in REVIEW_FIELDS)
+    if all(v is None for v in (release, visual, listener, scope)):
+        return
+    if (
+        not isinstance(release, str)
+        or not re.fullmatch(r"\d+\.\d+\.\d+", release)
+        or visual not in (None, "ai", "human")
+        or listener not in (None, "ai", "human")
+        or (visual is None and listener is None)
+        or (listener is None) != (scope is None)
+        or scope not in (None, "full_route_with_and_without_written_chords", "excerpts")
+    ):
+        raise ValueError("Invalid review provenance")
 
 
 def music_fields(abc: str, canonical: dict, performance: dict, tempo_source: str) -> dict:
@@ -196,8 +228,12 @@ def validate_catalog(library: Path) -> dict:
                 raise ValueError("Invalid or conflicting previous person ID")
             reserved.add(old)
     works = identities("compositions", "work_id")
+    for composition in catalog["compositions"]:
+        _validate_titles(composition)
     identities("works", "edition_id")
     for row in catalog["works"]:
+        _validate_titles(row)
+        _validate_review(row)
         if row["collection_id"] not in collections or row["work_id"] not in works:
             raise ValueError("Unresolved collection or work")
         if any(c["person_id"] not in people for c in row["credits"] if c["person_id"]):
@@ -453,11 +489,16 @@ def subset(library: Path, selection: dict[str, list[str]], output: Path, *, prev
                     "meter_errors",
                     "route",
                     "counts",
+                    "decision_count",
                     "chord_symbols",
                     "has_simultaneous_pitches",
                     "instrumentation",
                 )
             }
+            record["publication"] = {k: policy[k] for k in ("metadata", *kinds)}
+            record.update({k: row[k] for k in EDITION_FIELDS if k in row})
+            if "source_credit" in row:
+                record["source_credit"] = row["source_credit"]
             # A clean download has different source offsets. Rebind every event
             # index to that exact file even in a standalone events-only export.
             if "events" in kinds or "abc" in kinds:

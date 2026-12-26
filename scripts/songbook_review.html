@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Tinta y Aire · Private release review {{VERSION}}</title>
+<style>
+*{box-sizing:border-box}body{background:#f9f6ed;color:#192d2b;margin:0 auto;padding:4vw 5vw 6rem;max-width:1230px;font:16px/1.5 system-ui,sans-serif}
+h1{font:normal clamp(42px,6vw,78px)/1.12 Georgia,serif;margin:.25em 0 .35em}
+header{display:flex;justify-content:space-between;border-bottom:2px solid;padding-bottom:12px;gap:12px;flex-wrap:wrap}
+header b{letter-spacing:2px;text-transform:uppercase}header,small,button,input,select,td,output{font-size:14px}
+aside{border-left:4px solid #a3482c;padding:10px 16px;background:#f6eadb;margin:18px 0;font-size:14px}
+p,aside{max-width:80ch}a{color:#16625a;text-underline-offset:3px;margin-right:.35em}
+nav,section{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:18px 0 14px}
+button,select,input{font-family:inherit;color:inherit;border:1px solid #a5b8ac;border-radius:6px;background:#fffdf7;padding:10px 14px}
+button{cursor:pointer}button b{margin-left:.4em}button[aria-pressed=true]{background:#174f46;border-color:#174f46;color:white}
+input{flex:1;min-width:150px}output{width:6em;text-align:right}div{overflow-x:auto}
+table{border-collapse:collapse;text-align:left;width:100%}th{font-size:12px;letter-spacing:1px;text-transform:uppercase;border-bottom:1px solid;padding:10px 7px}
+td{padding:12px 7px;border-bottom:1px solid #d6d8cc}td strong{font:normal 21px/1.2 Georgia,serif}small{display:block;color:#536761;margin-top:3px}
+td span{display:inline-block;border-radius:4px;font-weight:600;font-size:13px;padding:3px 8px;white-space:nowrap}
+.playable{background:#dceee3;color:#164938}.listed{background:#f5e7c7;color:#704713}.private{background:#e4e6ec;color:#344363}
+@media(max-width:690px){thead{display:none}tr:not([hidden]){display:grid;grid-template-columns:1fr auto;padding:12px 0;gap:6px;border-bottom:1px solid #bfbfae}
+td{padding:2px;border:none}td:first-child,td:nth-child(2){grid-column:1}td:nth-child(2) small{display:inline}
+td:nth-child(3){grid-area:1/2;text-align:right}td:nth-child(4),td:nth-child(5){grid-column:1/-1}td:nth-child(4):before{content:"Public files  ·  "}td:nth-child(5):before{content:"Private study  ·  "}select{width:100%}button{flex:1 1 44%}}
+</style>
+<header><b>Tinta y Aire &nbsp; / &nbsp; {{VERSION}}</b> <span>{{STATUS}}</span></header>
+<main>
+<h1>What would go public?</h1>
+<p>{{DELTA}}</p>
+<aside><b>Private website check</b><br>{{WARNINGS}}</aside>
+<p>Only the files in the public column would ship. Names-only listings include credits.
+Keep this review and the private study files local.</p>
+<nav aria-label="Visibility">{{BUTTONS}}</nav>
+<section aria-label="Find a work">
+<input type="search" placeholder="Find a title or composer" aria-label="Title or composer">
+<select aria-label="Collection"><option value="">All collections</option>{{COLLECTIONS}}</select>
+<output aria-live="polite"></output>
+</section>
+<div><table><thead><tr><th>Title and composer</th><th>Collection</th><th>Visibility</th><th>Public files</th><th>Private study</th></tr></thead>
+<tbody>{{ROWS}}</tbody></table></div>
+<p><a href="build.json">Comparison and hashes</a> · <a href="checks/private.json">Private checks</a> · <a href="checks/public.json">Public checks</a></p>
+</main>
+<script>
+const rows = [...document.querySelectorAll('tbody tr')];
+const buttons = document.querySelectorAll('button');
+const query = document.querySelector('input');
+const collection = document.querySelector('select');
+const fold = s => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+let state = 'all';
+function filter() {
+  let n = 0;
+  for (const row of rows) {
+    row.hidden = (state !== 'all' && state !== row.dataset.state) ||
+      (collection.value && collection.value !== row.dataset.collection) ||
+      !fold(row.cells[0].textContent).includes(fold(query.value));
+    if (!row.hidden) n++;
+  }
+  document.querySelector('output').textContent = n + ' of ' + rows.length;
+}
+for (const button of buttons) button.onclick = () => {
+  state = button.dataset.key;
+  for (const other of buttons) other.setAttribute('aria-pressed', String(button === other));
+  filter();
+};
+query.oninput = collection.onchange = filter;
+filter();
+</script>
+</html>

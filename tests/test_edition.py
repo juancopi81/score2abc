@@ -260,6 +260,8 @@ def test_subset_is_explicit_private_by_default_and_rebinds_offsets(tmp_path):
     assert catalog["scope"] == "private_preview"
     assert catalog["people"] == [{"person_id": "one"}]
     (result,) = catalog["works"]
+    assert result["publication"] == dict.fromkeys(["metadata", "abc", "events"], "pending")
+    assert result["decision_count"] == 0
     assert "scan" not in result and "audio" not in result
     assert set(result["hashes"]) == {row["download"], row["events"], result["notes"]}
     assert "secret" not in (out / result["notes"]).read_text()
@@ -274,6 +276,133 @@ def test_subset_is_explicit_private_by_default_and_rebinds_offsets(tmp_path):
         edition.subset(lib, requested, out, preview=True)
     with pytest.raises(ValueError, match="outside"):
         edition.subset(lib, requested, lib / "inside", preview=True)
+
+
+@needs_renderer
+def test_title_and_review_provenance_validation(tmp_path):
+    root = tmp_path / "release"
+    fixture_release(root)
+    library = root / "library"
+    catalog = edition.read_json(library / "catalog.json")
+    row = catalog["works"][0]
+    row.update(
+        alternative_titles=["First name"],
+        review_release="1.1.3",
+        visual_reviewer="ai",
+        listening_reviewer="ai",
+        listening_scope="full_route_with_and_without_written_chords",
+    )
+    edition.write_json(library / "catalog.json", catalog)
+    assert not edition.validate_catalog(library)["works"][0]["approved"]
+    for change in (
+        {"alternative_titles": "A"},
+        {"alternative_titles": ["a", "A"]},
+        {"alternative_titles": ["example"]},
+        {"alternative_titles": [""]},
+        {"review_release": None},
+        {"listening_reviewer": None},
+        {"listening_scope": None},
+        {"visual_reviewer": "unknown"},
+    ):
+        edition.write_json(library / "catalog.json", {**catalog, "works": [{**row, **change}]})
+        with pytest.raises(ValueError, match="alternative title|review provenance"):
+            edition.validate_catalog(library)
+
+
+@needs_renderer
+def test_public_dataset_checks_each_permission_and_round_trips(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from scripts import export_public_dataset as public
+
+    pq = pytest.importorskip("pyarrow.parquet")
+    root = tmp_path / "release"
+    fixture_release(root)
+    lib = root / "library"
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "README.md").write_text("Example")
+    (docs / "LICENSE.md").write_text("Terms")
+    (docs / "unrelated").write_text("secret")
+    out = tmp_path / "public"
+    selection = tmp_path / "selection.json"
+    args = (root, selection, docs, out, tmp_path)
+    edition.write_json(selection, {"edition-a": ["abc", "images", "alignment", "audio"]})
+    with pytest.raises(ValueError, match="exactly"):
+        public.prepare(*args)
+    edition.write_json(selection, {"edition-a": ["abc", "images", "alignment"]})
+    catalog = edition.read_json(lib / "catalog.json")
+    row = catalog["works"][0]
+    catalog["people"][0]["private"] = "secret"
+    row.update(
+        alternative_titles=["Former title"],
+        review_release="1.1.3",
+        visual_reviewer="ai",
+        listening_reviewer="ai",
+        listening_scope="full_route_with_and_without_written_chords",
+    )
+    catalog["compositions"][0]["alternative_titles"] = row["alternative_titles"]
+    for kind, new in [("download", "tune.abc"), ("alignment", "bars.json")]:
+        old = row[kind]
+        (lib / old).rename(lib / new)
+        row["hashes"][new] = row["hashes"].pop(old)
+        row[kind] = new
+    Image.new("L", (8, 8), 255).save(lib / "source.png")
+    row["hashes"]["source.png"] = edition.digest(lib / "source.png")
+    playback = edition.read_json(root / "checks/playback.json")
+    playback["results"][0]["inputs"]["download"] = row["hashes"]["tune.abc"]
+    edition.write_json(root / "checks/playback.json", playback)
+
+    def save():
+        edition.write_json(lib / "catalog.json", catalog)
+        final = edition.read_json(root / "checks/final.json")
+        final["catalog_sha256"] = edition.digest(lib / "catalog.json")
+        edition.write_json(root / "checks/final.json", final)
+        repin(root)
+
+    allowed = dict.fromkeys(["metadata", "abc", "images", "alignment"], "cleared")
+    row["publication"].update(allowed)
+    for kind in allowed:
+        row["publication"][kind] = "pending"
+        save()
+        with pytest.raises(ValueError, match="Uncleared"):
+            public.prepare(*args)
+        assert not out.exists()
+        row["publication"][kind] = "cleared"
+    save()
+    monkeypatch.setattr(public, "check_site", lambda *args, **kwargs: {"pages": 1})
+    result = public.prepare(*args)
+    assert result == public.prepare(*args, verify_only=True)
+    assert set(result["sha256"]) == {
+        "ABC/tune.abc",
+        "Images/source.png",
+        "Alignments/bars.json",
+        "catalog.json",
+        "LICENSE.md",
+        "README.md",
+        "SHA256SUMS",
+        *public.CONFIGS.values(),
+    }
+    assert "secret" not in (out / "catalog.json").read_text()
+    published = edition.read_json(out / "catalog.json")
+    assert published["compositions"][0]["alternative_titles"] == ["Former title"]
+    (record,) = published["works"]
+    assert all(record[key] == row[key] for key in edition.EDITION_FIELDS)
+    assert "notes" not in record and record["publication"] == allowed
+    assert record["abc_sha256"] == edition.digest(out / "ABC/tune.abc") != row["abc_sha256"]
+    for config, path in public.CONFIGS.items():
+        (example,) = pq.read_table(out / path).to_pylist()
+        assert all(example[key] == row[key] for key in edition.EDITION_FIELDS)
+        assert not example["approved"] and example["revision"] is None
+        assert ("abc" in example) == (config in {"transcriptions", "paired"})
+        assert ("image" in example) == (config in {"images", "paired"})
+        if "image" in example:
+            assert example["image"]["bytes"] == (lib / "source.png").read_bytes()
+        if "abc" in example:
+            assert example["abc"] == edition.download_abc(ABC)
+    (out / "other.abc").write_text("unselected")
+    with pytest.raises(ValueError, match="does not match"):
+        public.prepare(*args, verify_only=True)
 
 
 @needs_renderer
@@ -329,6 +458,7 @@ def test_assemble_prepared_assets_without_copying_private_siblings(tmp_path, mon
     data.update(edition="new-release")
     row = data["works"][0]
     row["credits"][0].update(name="C.", role="composer")
+    row["alternative_titles"] = ["Earlier title"]
     data["people"][0].update(aliases=["C."])
     for k in (
         "hashes",
@@ -346,12 +476,15 @@ def test_assemble_prepared_assets_without_copying_private_siblings(tmp_path, mon
     dest = tmp_path / data["edition"]
     with new_directory(dest) as root:
         assembly.assemble(spec, root)
-    result = edition.validate_catalog(dest / "library")["works"][0]
+    built = edition.validate_catalog(dest / "library")
+    result = built["works"][0]
     assert not (dest / "library/unused-private-note").exists()
     assert (dest / "library" / result["abc"]).read_text() == ABC
     assert result["route"] == [1, 2, 1]
     assert set(result["publication"].values()) == {"pending"}
     assert "Composer" in (dest / "library/index.html").read_text()
+    assert "Earlier title" in (dest / "library/index.html").read_text()
+    assert next(assembly._table_rows(built))["alternative_titles"] == ["Earlier title"]
     for field, value in (
         ("abc", "../out"),
         ("download", row["abc"]),

@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 from .edition import (
     ASSETS,
+    EDITION_FIELDS,
     SCHEMA,
     asset,
     check_download,
@@ -36,11 +37,13 @@ DERIVED = ("canonical", "events", "download")
 
 def _table_rows(data, columns=COLUMNS):
     people = {p["person_id"]: p for p in data["people"]}
+    optional = [k for k in EDITION_FIELDS if any(k in w for w in data["works"])]
     for w in data["works"]:
         credits = [c for c in w["credits"] if c["role"] == "composer"]
         ids = [c["person_id"] for c in credits]
         yield {
             **{k: w[k] for k in columns},
+            **{k: w.get(k) for k in optional},
             "tempo_source": w["tempo"]["source"],
             "composer_ids": ids,
             "source_credit": w["source_credit"],
@@ -155,9 +158,10 @@ def _index(data):
     people = {p["person_id"]: p for p in data["people"]}
     rows = []
     for w in data["works"]:
-        aliases = " ".join(
+        names = [
             n for c in w["credits"] if c["person_id"] for n in people[c["person_id"]]["aliases"]
-        )
+        ]
+        aliases = " ".join([*names, *w.get("alternative_titles", [])])
         links = " · ".join(
             f'<a href="{quote(w[k])}">{name}</a>'
             for k, name in [
