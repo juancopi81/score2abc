@@ -1,7 +1,10 @@
 """Local release tests with fabricated scores and permissions only."""
 
 import csv
+import shutil
+import subprocess
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -9,9 +12,12 @@ from test_edition import fixture_release, needs_renderer, repin
 
 from score2abc.edition import digest, read_json, write_json
 from score2abc.songbook import (
+    BASIS,
     COLUMNS,
+    LEGACY_COLUMNS,
     PERMISSIONS,
     Collection,
+    apply_printed_credits,
     collection,
     initial,
     initialize,
@@ -83,6 +89,14 @@ def test_one_explicit_decision_per_edition(tmp_path):
         return read_permissions(path, rows)
 
     assert load(line) == {"a": permissions()}
+    assert load({**line, **dict.fromkeys(BASIS, "Research only")}) == {"a": permissions()}
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=LEGACY_COLUMNS)
+        writer.writeheader()
+        writer.writerow(line)
+    assert read_permissions(path, rows, legacy=True) == {"a": permissions()}
+    with pytest.raises(ValueError, match="columns"):
+        read_permissions(path, rows)
     for changes in (
         dict(collection_id="two"),
         dict(title="C"),
@@ -134,6 +148,27 @@ def test_repeated_local_numbers_and_titles_with_shared_person(tmp_path):
     b.data["works"][0]["edition_id"] = "a"
     with pytest.raises(ValueError, match="Duplicate"):
         records([a, b])
+
+
+def test_printed_identity_and_credit_survive_changes_of_source_release(tmp_path):
+    for release in ("private-1-0-0", "2-0-0"):
+        row = dict(edition_id=f"example-{release}", work_id="example", composer="First Last")
+        study = Collection(tmp_path, "manifest.json", "", {"works": [row]}, {"example": {}})
+        apply_printed_credits([study], {"example": dict(text="F. Last", status="present")})
+        assert row["edition_id"] == "example-lead"
+        assert (row["composer"], row["printed_credit"]) == ("First Last", "F. Last")
+        apply_printed_credits([study], {"example": dict(text=None, status="absent")})
+        assert row["printed_credit"] is None and row["printed_credit_status"] == "absent"
+        apply_printed_credits([study], {"example": dict(text="F. L", status="partial")})
+        assert row["printed_credit"] == "F. L" and row["printed_credit_status"] == "partial"
+        for bad in (
+            {"unknown": dict(text="Somebody", status="present")},
+            {"example": dict(text="Anonymous", status="absent")},
+            {"example": dict(text=None, status="partial")},
+            {"example": dict(text="F. Last", status="present", notes="private")},
+        ):
+            with pytest.raises(ValueError):
+                apply_printed_credits([study], bad)
 
 
 def test_printed_pair_keeps_return_and_separate_editorial_revision(tmp_path):
@@ -233,6 +268,38 @@ def test_printed_pair_keeps_return_and_separate_editorial_revision(tmp_path):
         collection(tmp_path)
 
 
+def test_songbook_pair_shares_release_edition_and_approval():
+    version = "1.1.0"
+    header = dict(edition="tinta-y-aire-1.1.0", songbook_version=version, release_version=version)
+    row = dict(
+        edition_id="score",
+        collection_id="paper",
+        work_id="work",
+        source_release="0.3.0",
+        edition_revision=2,
+        approved=False,
+        revision=None,
+    )
+    full = dict(header, scope="private_dataset", works=[dict(row, abc_sha256="annotated")])
+    web = dict(header, scope="cleared_selection", works=[dict(row, abc_sha256="clean")])
+    songbook.check_pair(full, web, version)
+    for field in ("release_version", "songbook_version", "edition", "scope"):
+        with pytest.raises(ValueError, match="songbook version"):
+            songbook.check_pair(full, {**web, field: "stale"}, version)
+    for change in (dict(edition_id="new"), dict(approved=True), dict(source_release="0.2.0")):
+        with pytest.raises(ValueError, match="Different source"):
+            songbook.check_pair(full, dict(web, works=[{**row, **change}]), version)
+
+
+def test_bilingual_site_credits():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Optional Node.js is unavailable")
+    subprocess.run(
+        [node, "--test", Path(__file__).with_name("site_credits.test.js")], check=True, timeout=20
+    )
+
+
 def test_site_checks_flag_an_incorrect_return_and_missing_collection_terms():
     detail = dict(title="Test", bar=5, written=1, expected=1, actual=2)
     issues = songbook.site_issues(
@@ -282,6 +349,14 @@ def test_abc_with_and_without_scans_and_private_notes(tmp_path):
     pq = pytest.importorskip("pyarrow.parquet")
     source, master = setup_master(tmp_path)
     sources, policies = load_master(master)
+    provenance = dict(
+        source_repository="Test library",
+        source_page=2,
+        printed_chords=False,
+        printed_credit="F. Last",
+        printed_credit_status="present",
+    )
+    sources[0].data["works"][0].update(provenance)
     private = deepcopy(sources[0])
     private.data["collections"][0].update(collection_id="secret", title="Secret")
     private.data["works"][0].update(
@@ -310,7 +385,8 @@ def test_abc_with_and_without_scans_and_private_notes(tmp_path):
         assert "private" not in (public / row["abc"]).read_text()
         assert "private" in (stage / "private" / row["abc"]).read_text()
         assert not (public / "Events").exists()
-        assert pq.read_table(public / "metadata.parquet").num_rows == 1
+        for table in [public / "metadata.parquet", *(public / "data").glob("*.parquet")]:
+            assert pq.read_table(table, columns=list(provenance)).to_pylist() == [provenance]
         assert ("paired" in tables["public"]) == (stage == scans)
         assert ("config_name: images" in (public / "README.md").read_text()) == (stage == scans)
     change = compare_public(scans / "public", text / "public", policies)

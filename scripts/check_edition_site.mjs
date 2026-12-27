@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { checkComposers, editorialCredit, printedSource } from "./site_credits.mjs";
 
 const [, , library, website] = process.argv;
 if (!website) throw new Error("Expected LIBRARY and TINTA_Y_AIRE paths");
@@ -35,7 +36,8 @@ const room = mkdtempSync(join(tmpdir(), "score2abc-site-"));
 try {
   const out = join(room, "made");
   const data = build({ root: resolve(website), datasets: [{path: resolve(library)}],
-    out, ours: index.samples, stories, sharing: cleared ? openMode : "private" });
+    out, ours: index.samples, stories, sharing: cleared ? openMode : "private",
+    terms: cleared ? index.collections : {} });
   assert.deepEqual(data.waiting, []);
   assert.deepEqual(data.silent, []);
   const [version] = data.libraries;
@@ -52,8 +54,7 @@ try {
       const row = listings.get(entry.id);
       assert.ok(row && !pages.has(entry.id), entry.id);
       assert.equal(entry.title, row.title);
-      assert.deepEqual(entry.composers, row.credits
-        .filter(c => c.role === "composer" && c.person_id).map(c => c.person_id));
+      checkComposers(row, entry);
       listings.delete(entry.id);
     }
     assert.equal(listings.size, 0);
@@ -76,8 +77,7 @@ try {
     assert.equal(page.title, r.title);
     assert.equal(page.work, r.work_id);
     assert.equal(page.collection, r.collection_id);
-    assert.deepEqual(page.composers, r.credits.filter(c => c.role === "composer" && c.person_id)
-      .map(c => c.person_id));
+    checkComposers(r, page);
     const info = json(join(out, page.id, "tune.json"));
     assert.equal(info.title, r.title);
     assert.equal(info.made.abc, r.abc_sha256);
@@ -87,7 +87,11 @@ try {
       assert.equal(r.publication.metadata, "cleared");
       assert.equal(r.publication.abc, "cleared");
       if (r.alignment) assert.equal(r.publication.alignment, "cleared");
-      assert.equal(page.size.decisions, r.decision_count);
+      // Lead sheets document a reduction decision per bar. The site excludes
+      // those from its count of disputed transcription readings.
+      const reduced = r.arrangement === "editorial_lead_sheet";
+      assert.equal(Boolean(page.reduced), reduced);
+      assert.equal(page.size.decisions, reduced ? 0 : r.decision_count);
       if (r.images) {
         assert.equal(r.publication.images, "cleared");
         scans += checkPages(out, page.id, r, info.manuscript);
@@ -96,13 +100,11 @@ try {
     if (r.source_kind === "printed_piano") {
       printed.works++;
       const languages = ["es", "en"];
-      if (languages.some(lang => !info.source[lang].includes(r.source_title) ||
-          info.source[lang].includes("Jaime Llano"))) printed.incorrectSources.push(page.id);
-      if (languages.some(lang => {
-        const copy = [info.source[lang], ...info.changes[lang]].join(" ");
-        return !/editorial|reducci[oó]n|reduction/i.test(copy) ||
-          !/chord|acorde/i.test(copy) || /tal cual de la colección|straight from the collection/i.test(copy);
-      })) printed.missingEditorialCredits.push(page.id);
+      if (languages.some(lang => !printedSource(r, info.source[lang])))
+        printed.incorrectSources.push(page.id);
+      if (languages.some(lang => !editorialCredit(info.source[lang], lang) ||
+          info.changes[lang].some(x => /tal cual de la colección|straight from the collection/i.test(x))))
+        printed.missingEditorialCredits.push(page.id);
       if (r.images && r.alignment) {
         const ms = info.manuscript;
         if (!cleared) checkPages(out, page.id, r, ms);
@@ -162,6 +164,10 @@ try {
     for (const language of ["es", "en"]) {
       const { text } = abcFile(raw, info, language, downloadTerms);
       assert.ok(text.includes("N:" + r.edition_id + ", " + catalog.release_version));
+      if (r.source_kind === "printed_piano") {
+        const source = info.source[language].replace(/\s+/g, " ").replaceAll("%", "\\%").trim();
+        assert.ok(text.split("\n").includes("S:" + source), page.id);
+      }
       downloads.push({ id: page.id, language, text });
     }
   }

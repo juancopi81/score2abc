@@ -13,9 +13,11 @@ from .study import new_directory
 
 PERMISSIONS = ("listing", "metadata", "abc", "images", "alignment", "audio")
 IDENTITY = ("collection_id", "edition_id", "title")
-COLUMNS = (*IDENTITY, *PERMISSIONS, "decision")
+LEGACY_COLUMNS = (*IDENTITY, *PERMISSIONS, "decision")
+BASIS = ("composition_basis", "piano_setting_basis", "scan_basis")
+COLUMNS = (*LEGACY_COLUMNS, *BASIS)
 STATES = {"pending", "cleared", "withheld"}
-VERSION = 1
+VERSION = 2
 
 
 def identifier(key: str) -> str:
@@ -166,14 +168,49 @@ def check_destination(path: Path, sources: list[Collection]) -> None:
         raise ValueError("Choose a new directory outside sources, master and previous builds")
 
 
+def apply_printed_credits(sources: list[Collection], credits: dict) -> None:
+    """Project sealed piano studies onto durable lead-sheet IDs and reviewed bylines."""
+    if not isinstance(credits, dict):
+        raise ValueError("Expected printed credits keyed by work ID")
+    seen = set()
+    for source in sources:
+        if not source.pairs:
+            continue
+        for row in source.data["works"]:
+            work = identifier(row["work_id"])
+            if work in seen:
+                raise ValueError(f"Ambiguous piano work {work}")
+            seen.add(work)
+            # The source manifest keeps its original IDs. Each paired work
+            # has one lead sheet, even across successive study releases.
+            row["edition_id"] = f"{work}-lead"
+            entry = credits.get(work, {"text": None, "status": "unreviewed"})
+            if not isinstance(entry, dict) or entry.keys() != {"text", "status"}:
+                raise ValueError(f"Unexpected printed credit fields for {work}")
+            text, status = entry["text"], entry["status"]
+            if status in ("present", "partial"):
+                if not isinstance(text, str) or not text.strip() or text != text.strip():
+                    raise ValueError(f"Missing printed name for {work}")
+            elif status not in ("absent", "unreviewed") or text is not None:
+                raise ValueError(f"Inconsistent printed credit for {work}")
+            row.update(printed_credit=text, printed_credit_status=status)
+    if credits.keys() - seen:
+        raise ValueError("Unknown work in printed credits")
+
+
 def initialize(master: Path, roots: list[Path]) -> None:
     sources = [collection(p) for p in roots]
+    apply_printed_credits(sources, {})
     rows = records(sources)
     check_destination(master, sources)
     with new_directory(master) as stage:
         write_json(
             stage / "master.json",
-            {"schema": VERSION, "sources": [c.descriptor(master.resolve()) for c in sources]},
+            {
+                "schema": VERSION,
+                "sources": [c.descriptor(master.resolve()) for c in sources],
+                "printed_credits": {},
+            },
         )
         with (stage / "permissions.csv").open("x", encoding="utf-8-sig", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=COLUMNS)
@@ -182,11 +219,11 @@ def initialize(master: Path, roots: list[Path]) -> None:
                 writer.writerow({**{k: row[k] for k in IDENTITY}, **initial(row), "decision": ""})
 
 
-def read_permissions(path: Path, rows: dict) -> dict[str, dict]:
+def read_permissions(path: Path, rows: dict, *, legacy: bool = False) -> dict[str, dict]:
     result = {}
     with path.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
-        if reader.fieldnames != list(COLUMNS):
+        if reader.fieldnames != list(LEGACY_COLUMNS if legacy else COLUMNS):
             raise ValueError("Unexpected permission columns")
         for line in reader:
             key = line["edition_id"]
@@ -211,7 +248,7 @@ def read_permissions(path: Path, rows: dict) -> dict[str, dict]:
 def load_master(master: Path) -> tuple[list[Collection], dict]:
     master = master.resolve(strict=True)
     spec = read_json(asset(master, "master.json"))
-    if spec["schema"] != VERSION:
+    if spec["schema"] not in (1, VERSION):
         raise ValueError("Unsupported master format")
     sources = []
     for entry in spec["sources"]:
@@ -219,7 +256,12 @@ def load_master(master: Path) -> tuple[list[Collection], dict]:
         if source.descriptor(master) != entry:
             raise ValueError("Master does not match its pinned source")
         sources.append(source)
-    return sources, read_permissions(asset(master, "permissions.csv"), records(sources))
+    legacy = spec["schema"] == 1
+    if not legacy:
+        apply_printed_credits(sources, spec["printed_credits"])
+    return sources, read_permissions(
+        asset(master, "permissions.csv"), records(sources), legacy=legacy
+    )
 
 
 def visibility(policy: dict) -> str:

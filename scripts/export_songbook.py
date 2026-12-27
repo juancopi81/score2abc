@@ -36,7 +36,7 @@ METADATA = (
     partial_bars meter_errors bar_exceptions partial_joins instrumentation work_country
     has_simultaneous_pitches tonal_note source_credit source_kind chord_origin arrangement
     source_title issue source_date source_page source_record source_repository printed_chords
-    written_source_bars""".split(),
+    printed_credit printed_credit_status written_source_bars""".split(),
 )
 
 
@@ -251,6 +251,13 @@ def _preview_docs(folder, data, public, counts):
         lines.append(
             "Piano MusicXML readings and editorial lead sheets are distinct. "
             "Keep this folder and its history private."
+        )
+        lines.append(
+            "The two exports share a songbook version and master. "
+            "Only the separate public selection is distributed for reuse. "
+            "The per-asset `publication` fields govern that selection. "
+            "A piano pair's `publication_authorized` flag refers to the full study, "
+            "including its MusicXML. Each `source_release` identifies the original edition."
         )
     lines.extend(
         [

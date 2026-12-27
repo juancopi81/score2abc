@@ -6,13 +6,41 @@ the files under `public/` are candidates for public distribution. Keep the
 master, the build root, the full export, review pages, checks, repository
 history and approval records private.
 
-The [public songbook](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.0.1)
+The [public songbook](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.1.0)
 started at v1.0.0 with the 14 playable works and 81 listings of A Puño y Letra
-v1.1.5. Songbook v1.0.1 corrects the license heading and suggested credit.
-The music, listings, musician approvals and license terms are unchanged.
+v1.1.5. Songbook v1.0.1 corrected the license heading and suggested credit.
+Version 1.1.0 adds three lead sheets from printed piano scores in *Mundo al Día*,
+with credited images and bar maps. It keeps all 14 earlier works and their
+approval status, for 17 playable works and 81 listings.
+
 The songbook and source collection versions serve different purposes.
 `release_version` identifies the songbook. Each work's `source_release` pins
 its collection edition. Existing collection tags and links remain valid.
+
+## Paired releases
+
+The public v1.0.1 credit correction left the private upload at v1.0.0.
+Both builds used the same master and permissions. Preserve those tags.
+From v1.1.0, build both folders once and use one new songbook
+version for both repositories. Verification checks the version, source
+edition and musician approval on both sides. The cleaned public ABC can
+have a different file hash from the annotated private ABC.
+
+For each candidate, compare with the last public tag, check the source
+credits and review every new asset permission. A date can trigger a rights
+review. It does not grant permission. Keep evidence in the private sheet.
+After authorization for both uploads, verify the private tag and access
+controls first. Restore the public tag signed out. Record both commits and
+catalog hashes against the same build digest. If either step fails, leave
+the website on the last tested release. Never move a published tag.
+
+The site takes a single public version in `public.json`. After a successful
+restore, change that pin, regenerate the lock with `npm run build:public`
+and run `npm test` on the site branch. Check the playable and listings counts
+against the catalog. Keep the private dataset out of this build. A new work
+in a supported collection needs no per-piece page or routing edits. Check
+bilingual attribution, reuse terms and bar mapping when introducing a new
+source type or collection. Website deployment is a separate decision.
 
 ## Using the master
 
@@ -39,11 +67,31 @@ fresh master directory. Reconcile rights with the prior sheet by stable
 ID and the actual affected files. Check prior withdrawals explicitly.
 Initialization reads the source permissions and never edits an existing sheet.
 
+Schema 2 masters keep `printed_credits` in `master.json`, keyed by the
+permanent `work_id`. For a piano study, the songbook derives its single
+lead-sheet ID as `<work_id>-lead`. Keep that work ID even if the title
+or attribution is revised. Earlier schema 1 masters still resolve their
+original study IDs. During migration, retain a private crosswalk from
+each previous ID to its new one, with the work ID and original ABC hash.
+Use that crosswalk when an older correction references a study ID.
+
+For a printed name, enter `{"text": "F. Example", "status": "present"}`
+using the visible spelling and initials. Omit introductory words such
+as “Por”. For a damaged credit store only the legible fragment with
+`partial`. Unsigned prints use `absent` with null text. Unchecked entries
+default to `unreviewed`. The catalog and tables expose `printed_credit`
+and `printed_credit_status` alongside the normalized `composer`. Keep
+composer identity and degree of certainty independent of the byline.
+
 Edit **only** `permissions.csv` for a clearance change. Preserve UTF-8, the
 header and each identity. Give each field one of `pending`, `withheld` or
 `cleared`. Record the basis for any new permission in the private
 `decision` column. A new grant without a decision stops the build.
 Blank or unknown values, duplicate records and missing works also stop it.
+Record separate evidence, dates and open questions in `composition_basis`,
+`piano_setting_basis` and `scan_basis`. These private columns cannot grant
+permission. Only the explicit asset fields drive the export. Never distribute
+the sheet, master, or crosswalk in either dataset.
 
 | Decision | Public result |
 | --- | --- |
@@ -65,9 +113,9 @@ local copy of the previous public selection for a comparison. The example
 assumes the same arrangement of local folders as the first release.
 
 ```sh
-NEXT=out/songbook/1.0.2
+NEXT=out/songbook/1.1.1
 uv run --with pyarrow python scripts/songbook.py build "$MASTER" "$NEXT" \
-  --website ../tinta-y-aire --baseline out/songbook/1.0.1/public \
+  --website ../tinta-y-aire --baseline out/songbook/1.1.0/public \
   --card-dir "$PUBLIC_DOCS"
 uv run python scripts/songbook.py verify "$MASTER" "$NEXT"
 ```
@@ -117,6 +165,12 @@ review when present. Printed reductions retain their own chord provenance
 and source bar counts. A lead sheet can return to an earlier written bar.
 A printed page uses `systems[].area` and explicit one-based `bars[].system`
 links. Do not derive the highlighted system from the ABC bar number.
+For a printed reduction, credit the publication, issue and source repository
+in the page and localized ABC. Explain which melody and chord symbols the
+editors derived. Anonymous works have separate catalog identities and no
+named composer filter. The site excludes per-bar reduction choices from
+its count of transcription disputes. Group page crops from the same source
+together when splitting data for evaluation.
 
 Each export has metadata and transcription views per playable edition.
 Images and paired views have one row per included page, so their counts can

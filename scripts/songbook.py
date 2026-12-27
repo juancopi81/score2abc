@@ -51,6 +51,35 @@ def files(root):
     return inventory
 
 
+def check_pair(private, public, version):
+    """Keep the website projection tied to the same songbook and source editions."""
+    for catalog, scope in ((private, "private_dataset"), (public, "cleared_selection")):
+        if (
+            catalog["scope"] != scope
+            or catalog["release_version"] != version
+            or catalog["songbook_version"] != version
+            or catalog["edition"] != f"tinta-y-aire-{version}"
+        ):
+            raise ValueError("Both catalogs must identify the same songbook version")
+    originals = {row["edition_id"]: row for row in private["works"]}
+    # Public ABCs omit desk annotations, so their byte hashes can legitimately differ.
+    for row in public["works"]:
+        key = row["edition_id"]
+        original = originals.get(key)
+        if original is None or any(
+            original[field] != row[field]
+            for field in (
+                "collection_id",
+                "work_id",
+                "source_release",
+                "edition_revision",
+                "approved",
+                "revision",
+            )
+        ):
+            raise ValueError(f"Different source edition or approval for {key}")
+
+
 def verify(master, root, *, require_approval=False):
     manifest = asset(root, "build.json")
     data = read_json(manifest)
@@ -64,6 +93,11 @@ def verify(master, root, *, require_approval=False):
         or data["inputs"] != inputs(master)
     ):
         raise ValueError("Build no longer matches its inputs or inventory")
+    check_pair(
+        read_json(asset(root, "private/catalog.json")),
+        read_json(asset(root, "public/catalog.json")),
+        root.name,
+    )
     approval = root / "approval.json"
     if approval.exists():
         if data["blockers"] or read_json(asset(root, approval.name)) != {"reviewed": fingerprint}:

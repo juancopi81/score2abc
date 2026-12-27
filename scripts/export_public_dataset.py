@@ -172,6 +172,19 @@ def write_tables(root: Path, catalog: dict) -> dict[str, int]:
             "issue",
             "written_source_bars",
         ]
+        # Preserve the printed source credit and chord provenance in every
+        # view, including downloads made without the JSON catalog.
+        optional += [
+            k
+            for k in (
+                "source_repository",
+                "source_page",
+                "printed_chords",
+                "printed_credit",
+                "printed_credit_status",
+            )
+            if any(k in r for r in catalog["works"])
+        ]
         optional += [
             k for k in ("piano", "audio", "download") if any(k in r for r in catalog["works"])
         ]
