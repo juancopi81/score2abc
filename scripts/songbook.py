@@ -1,4 +1,4 @@
-"""Build and review local Tinta y Aire candidates. No Hub or deployment operations."""
+"""Build and review paired Tinta y Aire datasets. Only publish --execute writes to the Hub."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 import json
 import re
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from score2abc.songbook import (  # noqa: E402
 from score2abc.study import new_directory  # noqa: E402
 from scripts.check_edition_site import audit, check_site  # noqa: E402
 from scripts.export_songbook import export  # noqa: E402
-from scripts.songbook_review import compare_public, write_review  # noqa: E402
+from scripts.songbook_review import check_projection, compare_public, write_review  # noqa: E402
 
 
 def inputs(master):
@@ -80,7 +81,27 @@ def check_pair(private, public, version):
             raise ValueError(f"Different source edition or approval for {key}")
 
 
-def verify(master, root, *, require_approval=False):
+def reproduce(root, sources, policies, data):
+    """Check every delivered file against a second export from the sealed inputs."""
+    with tempfile.TemporaryDirectory() as tmp:
+        fresh = Path(tmp) / root.name
+        fresh.mkdir()
+        docs = (
+            None
+            if "Supply a reviewed card and license before sign-off" in data["blockers"]
+            else root / "public"
+        )
+        tables = export(sources, policies, fresh, docs)
+        expected = {k: h for k, h in data["files"].items() if k.startswith(("private/", "public/"))}
+        actual = files(fresh)
+        changed = sorted(k for k in expected.keys() | actual if expected.get(k) != actual.get(k))
+        if tables != data["tables"] or changed:
+            raise ValueError(
+                f"Export differs from master. Check writer versions and files {changed[:5]}"
+            )
+
+
+def verify(master, root, *, require_approval=False, rebuild=False):
     manifest = asset(root, "build.json")
     data = read_json(manifest)
     fingerprint = digest(manifest)
@@ -93,22 +114,27 @@ def verify(master, root, *, require_approval=False):
         or data["inputs"] != inputs(master)
     ):
         raise ValueError("Build no longer matches its inputs or inventory")
-    check_pair(
-        read_json(asset(root, "private/catalog.json")),
-        read_json(asset(root, "public/catalog.json")),
-        root.name,
-    )
+    if any(data["files"].get("checks/" + k) != v for k, v in data["inputs"].items()):
+        raise ValueError("Build snapshots differ from master")
+    full = read_json(asset(root, "private/catalog.json"))
+    selected = read_json(asset(root, "public/catalog.json"))
+    check_pair(full, selected, root.name)
+    check_projection(root, sources, policies, full, selected)
     approval = root / "approval.json"
     if approval.exists():
         if data["blockers"] or read_json(asset(root, approval.name)) != {"reviewed": fingerprint}:
             raise ValueError("Invalid local approval")
     elif require_approval:
         raise ValueError("Awaiting explicit publisher approval")
+    if rebuild:
+        reproduce(root, sources, policies, data)
+        if inputs(master) != data["inputs"] or files(root) != data["files"]:
+            raise ValueError("Master or build changed during reproduction")
     return dict(digest=fingerprint, approved=approval.exists(), blockers=data["blockers"])
 
 
 def approve(master, root, fingerprint):
-    result = verify(master, root)
+    result = verify(master, root, rebuild=True)
     if result["digest"] != fingerprint or result["blockers"]:
         raise ValueError("Incorrect review digest or unresolved public site checks")
     with (root / "approval.json").open("x", encoding="utf-8") as f:
@@ -186,21 +212,33 @@ def build(master: Path, output: Path, website: Path, baseline: Path | None, card
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="command", required=True)
-    for name in ("init", "plan", "build", "verify", "approve"):
+    for name in ("init", "plan", "build", "verify", "approve", "publish"):
         p = actions.add_parser(name)
         p.add_argument("master", type=Path)
         if name == "init":
             p.add_argument("sources", type=Path, nargs="+")
-        if name in ("build", "verify", "approve"):
+        if name in ("build", "verify", "approve", "publish"):
             p.add_argument("candidate", type=Path)
-        if name == "build":
+        if name in ("build", "publish"):
             p.add_argument("--website", type=Path, required=True)
+        if name == "build":
             p.add_argument("--baseline", type=Path)
             p.add_argument("--card-dir", type=Path, help="Public README.md and LICENSE.md")
         if name == "verify":
             p.add_argument("--require-approval", action="store_true")
-        if name == "approve":
+            p.add_argument("--live-receipt", type=Path, help="Also verify both live heads and tags")
+            p.add_argument(
+                "--rebuild", action="store_true", help="Reproduce both exports in temporary storage"
+            )
+        if name in ("approve", "publish"):
             p.add_argument("--digest", required=True, help="Full digest of the reviewed build")
+        if name == "publish":
+            p.add_argument(
+                "--previous", type=Path, required=True, help="Last verified pair receipt"
+            )
+            p.add_argument(
+                "--execute", action="store_true", help="Upload and verify both approved datasets"
+            )
     args = parser.parse_args()
     master = args.master
     if args.command == "init":
@@ -210,7 +248,22 @@ def main():
     elif args.command == "build":
         result = build(master, args.candidate, args.website, args.baseline, args.card_dir)
     elif args.command == "verify":
-        result = verify(master, args.candidate, require_approval=args.require_approval)
+        result = verify(
+            master, args.candidate, require_approval=args.require_approval, rebuild=args.rebuild
+        )
+        if args.live_receipt:
+            from scripts.songbook_hub import check_live, client, validate_receipt
+
+            receipt = read_json(args.live_receipt)
+            previous = validate_receipt(receipt, args.candidate)
+            check_live(client(), receipt, previous, args.candidate)
+            result["remote_pair_verified"] = receipt["tag"]
+    elif args.command == "publish":
+        from scripts.songbook_hub import publish
+
+        result = publish(
+            master, args.candidate, args.previous, args.digest, args.website, execute=args.execute
+        )
     else:
         result = approve(master, args.candidate, args.digest)
     print(json.dumps(result, ensure_ascii=False, indent=2))

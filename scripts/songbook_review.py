@@ -6,11 +6,73 @@ from collections import Counter
 from html import escape
 from pathlib import Path
 
-from score2abc.edition import asset, digest, read_json
+from score2abc.edition import asset, digest, download_abc, read_json
 from score2abc.songbook import visibility
-from scripts.export_public_dataset import LISTING_FIELDS
+from scripts.export_public_dataset import LISTING_FIELDS, include_listings
+from scripts.export_songbook import METADATA, _catalog
 
 ASSETS = ("abc", "images", "alignment", "audio")
+
+
+def _without_offsets(value):
+    # Stripping the private headers moves the character offsets of later marks.
+    if isinstance(value, dict):
+        return {k: _without_offsets(v) for k, v in value.items() if k != "abc_offset"}
+    if isinstance(value, list):
+        return [_without_offsets(v) for v in value]
+    return value
+
+
+def check_projection(root, sources, policies, full, selected):
+    """Reconcile both catalogs with the master even if someone regenerated build hashes."""
+    compare_public(root / "public", None, policies)
+    originals = {row["edition_id"]: row for row in full["works"]}
+    order = [r["edition_id"] for s in sources for r in s.data["works"]]
+    if [r["edition_id"] for r in full["works"]] != order:
+        raise ValueError("Private inventory differs from the pinned sources")
+    expected = _catalog(sources, policies, root.name, public=True)
+    expected["works"] = selected["works"]
+    include_listings(expected, dict(people=expected["people"], works=full["works"]))
+    if expected != selected:
+        raise ValueError("Different public registry or names-only listings")
+    if dict(full, works=[]) != _catalog(sources, policies, root.name, public=False):
+        raise ValueError("Different private registry")
+    for source in sources:
+        for raw in source.data["works"]:
+            key = raw["edition_id"]
+            row = originals[key]
+            if (
+                row["source_release"] != source.data["release_version"]
+                or row["source_sha256"] != raw["source_sha256"]
+                or digest(asset(root / "private", row["abc"])) != raw["hashes"][raw["abc"]]
+                or any(row["publication"].get(k) != v for k, v in policies[key].items())
+            ):
+                raise ValueError(f"Different private source or permissions for {key}")
+    for row in selected["works"]:
+        key = row["edition_id"]
+        original = originals[key]
+        clean = download_abc(asset(root / "private", original["abc"]).read_bytes().decode())
+        if asset(root / "public", row["abc"]).read_bytes() != clean.encode():
+            raise ValueError(f"Public ABC differs from the cleaned private ABC for {key}")
+        allowed = {
+            "metadata": "cleared",
+            **{k: "cleared" for k in ASSETS if policies[key][k] == "cleared"},
+        }
+        shared = (set(METADATA) | {"source_release", "abc"}) - {"abc_sha256"}
+        metadata = {k: original[k] for k in shared if k in original}
+        metadata["links"] = [
+            {k: link[k] for k in ("url", "reader_label") if k in link} for link in original["links"]
+        ]
+        metadata["publication"] = allowed
+        for field in ("images", "alignment"):
+            if field in allowed:
+                metadata[field] = original[field]
+                names = original[field] if field == "images" else [original[field]]
+                if any(row["hashes"][n] != original["hashes"][n] for n in names):
+                    raise ValueError(f"Different public {field} for {key}")
+        actual = {k: v for k, v in row.items() if k not in {"hashes", "abc_sha256", "audio"}}
+        if _without_offsets(actual) != _without_offsets(metadata):
+            raise ValueError(f"Different public metadata for {key}")
 
 
 def _selection(root):

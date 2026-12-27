@@ -27,7 +27,17 @@ their own runs.
 
 ## Data and verification
 
-- `out/collection/latest/library` supplies Tinta y Aire. Resolve it once.
+- Start every Tinta y Aire release with [the songbook guide](docs/SONGBOOK.md).
+  The local `out/songbook/master` pins verified source editions and holds
+  `permissions.csv`. Correct music in a fresh source edition, then pin it
+  in a new master snapshot. Record permission decisions in the master.
+  `out/collection/latest/library` is for A Puño y Letra only. Resolve it once.
+- Build both exports together with `scripts/songbook.py build`. Never edit
+  a generated export or a live songbook repo directly. Never use a Hub
+  download as the master. Require the same approved build and version for
+  both destinations. Use the paired release command in the guide. Stop
+  on remote drift. Keep the site pinned until both restores pass.
+- Use [score intake](docs/SCORE_INTAKE.md) for incoming piano sources.
   Preserve all sealed editions, earlier review sessions, desk saves, original
   sources, backups and frozen evaluations. A working desk can be older than
   the edition. Keep private data, traces, credentials and generated outputs

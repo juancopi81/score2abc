@@ -13,8 +13,9 @@ pages, render the score, play the route, compare readings and verify delivery.
 | Decide how to notate chords, repeats, endings or voices | [Notation](docs/FORM_NOTATION.md) |
 | Revisit a draft or preserve an approval | [Review and history](docs/REVIEW.md) |
 | Compare readings or evaluate a new model | [Evaluation](docs/EVALUATION.md) |
-| Build, verify or select a dataset for the website | [Editions](docs/COLLECTION_EDITION.md) |
-| Combine collections, record permissions and preview a release | [Tinta y Aire songbook](docs/SONGBOOK.md) |
+| Verify or select an A Puño y Letra source edition | [Editions](docs/COLLECTION_EDITION.md) |
+| Collect and validate incoming piano scores | [Score intake](docs/SCORE_INTAKE.md) |
+| Pin collections, record permissions and release both datasets | [Tinta y Aire songbook](docs/SONGBOOK.md) |
 
 **A Puño y Letra** has a complete private edition of the 95 available works.
 Version 1.1.5 contains seven musician approvals and 88 editorial drafts.

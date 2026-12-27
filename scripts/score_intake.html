@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file:">
+<title>Tinta y Aire · Score intake</title>
+<style>
+:root{--ink:#173333;--soft:#50645e;--paper:#fbfaf4;--rule:#d6dacf;--green:#126353;--accent:#9e4118}
+*{box-sizing:border-box}
+body{margin:auto;width:min(1100px,92%);color:var(--ink);background:var(--paper);font:16px/1.5 system-ui}
+header,section,article,nav,.controls,.links{display:flex;align-items:center;gap:16px}
+header{border-bottom:2px solid var(--ink);justify-content:space-between;padding:22px 0}
+strong,h1,h2{font:normal 28px/1.2 Georgia,serif;letter-spacing:-.02em}
+section{align-items:start;justify-content:space-between;margin:26px 0;gap:4%}
+section>div{max-width:690px}
+h1{font-size:clamp(38px,6vw,64px);margin:0 0 12px}
+p,h2{margin:0}p+ p{margin-top:7px}
+h2{font-size:24px}small,.muted{color:var(--soft);font-size:14px}
+sub,.cap{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:700}
+aside{padding:18px;background:#e9efe7;border-radius:5px;min-width:245px}
+progress{width:100%;accent-color:var(--green);height:12px}
+a{color:var(--green);text-underline-offset:3px}
+nav{gap:9px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+input,button,select,.open{border:1px solid #afbbb0;border-radius:5px;background:white;color:var(--ink);font:inherit;padding:8px 11px}
+button,.open,select,input[type=checkbox]{cursor:pointer}
+input[type=search]{width:240px}input[type=checkbox]{accent-color:var(--green);width:18px;height:18px}
+label{display:flex;gap:5px;align-items:center}
+button,.open{text-decoration:none;font-weight:600;color:var(--green)}
+.open{background:var(--green);color:white;text-align:center;min-width:128px}
+.open:hover{background:var(--ink)}
+#count{margin:16px 0;color:var(--soft)}
+article{display:grid;grid-template-columns:32px 1fr 1.05fr 155px;padding:17px 0;border-top:1px solid var(--rule)}
+.rank{font-size:20px;color:var(--accent);align-self:start;font-variant-numeric:tabular-nums}
+.action{display:flex;flex-direction:column;align-items:center;gap:7px}
+.checked{background:#eef2e9}
+.note{font-size:14px;margin:4px 0}
+code{overflow-wrap:anywhere;font-size:13px}
+#issues{padding:10px 0;color:var(--accent);overflow-wrap:anywhere}
+#issues:empty{display:none}
+footer{margin:32px 0;border-top:2px solid var(--ink);padding-top:16px}
+@media(max-width:780px){
+section{display:block}aside{margin-top:16px}
+article{grid-template-columns:28px 1fr;gap:8px}
+article>div:not(.rank){grid-column:2;min-width:0}
+.action{flex-direction:row;flex-wrap:wrap;align-items:center;gap:14px}
+nav>*{max-width:100%}header{flex-wrap:wrap;gap:6px}
+}
+</style>
+<header><strong>Tinta y Aire</strong><span class="cap">Private · Source collection</span></header>
+<section>
+<div><h1>Score intake</h1>
+<p>Save all the PDFs together. Open each record, choose the listed edition and save the complete file in <a href="@@INBOX@@">inbox</a>. Keep covers and blank pages. You can keep the original filename or use the suggested name.</p>
+<p class="muted">On Bogotá, choose “Ir a este contenido”. On IMSLP, use the file number shown. If a record is unavailable, skip it and keep going.</p></div>
+<aside><span class="cap">Download checklist</span><strong id="total"></strong><progress id="progress"></progress>
+<p id="checked" class="muted"></p><p id="feedback" class="muted">Ticks are saved in this browser. The intake check verifies local PDFs separately.</p></aside>
+</section>
+<nav aria-label="Filter works">
+<input type="search" id="query" aria-label="Search" placeholder="Title, composer, number">
+<select id="library" aria-label="Source"><option value="">All catalogues</option></select>
+<select id="batch" aria-label="Group"><option value="">All groups</option></select>
+<label><input id="hide" type="checkbox">Hide saved</label>
+<button id="next">Open next ↗</button>
+<button id="reset">Reset filters</button>
+</nav>
+<p id="count" role="status"></p>
+<div id="issues"></div>
+<main id="items"></main>
+<footer class="muted">A file match still needs a visual edition check. The catalogue’s rights label describes the source record. Permissions for music, piano setting and images are reviewed separately. Files stay local.</footer>
+<script type="application/json" id="data">@@QUEUE@@</script>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const data=JSON.parse(el('data').textContent)
+const rows=data.items
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+const key='intake-'+data.shortlist_sha256
+let saved=new Set()
+try{saved=new Set(JSON.parse(localStorage.getItem(key)||'[]'))}catch{}
+const stored=r=>r.status==='inspect'
+const marked=r=>stored(r)||saved.has(r.url)
+const label={Start:'Start',Next:'Next',Form:'Longer forms',Reserve:'Reserve'}
+for (const id of ['library','batch']) {
+  for(const value of new Set(rows.map(r=>r[id]))){
+    const subset=rows.filter(r=>r[id]===value)
+    el(id).add(new Option((label[value]||value)+' ('+subset.length+')',value))
+  }
+}
+function filtered(){
+ const q=norm(el('query').value.trim())
+ return rows.filter(r=>(!el('hide').checked||!marked(r))&&
+  ['library','batch'].every(k=>!el(k).value||el(k).value===r[k])&&
+  norm([r.rank,r.title,r.alias,r.composer,r.record,r.imprint,r.genre].join(' ')).includes(q))
+}
+function show(){
+ const visible=filtered()
+ const count=rows.filter(marked).length
+ el('total').textContent=count+' / '+rows.length+' saved'
+ el('progress').max=rows.length;el('progress').value=count
+ el('checked').textContent=data.unique_pdfs+' distinct PDFs found at last intake · '+data.duplicate_copies+' duplicate copies'
+ el('next').disabled=!visible.some(r=>!marked(r))
+ el('count').textContent=visible.length+' records shown · '+rows.filter(r=>!marked(r)).length+' left to save'
+ el('issues').innerHTML=data.issues.map(i=>esc(i.file)+' — '+esc(i.problem)+(i.sha256?' · <a href="objects/'+i.sha256+'.png">First page</a>':'')).join('<br>')
+ el('items').innerHTML=visible.map(r=>{
+   const files=r.files.map(f=>'<a href="objects/'+f.sha256+'.png">View cover</a> · '+f.pages+' pp. · '+esc(f.matches[r.rank])).join('<br>')
+   const text={needs_file:'',page_check:'Check page count',inspect:'Check edition',conflict:'Resolve conflict'}[r.status]
+   return '<article class="'+(marked(r)?'checked':'')+'"><div class="rank">'+r.rank.padStart(2,'0')+'</div>'+
+    '<div><h2>'+esc(r.title)+'</h2><p>'+esc(r.composer)+'</p><p class="muted">'+esc(r.genre)+' · '+esc(r.library)+' '+esc(r.record)+(r.pages?' · '+r.pages+' pp.':'')+'</p>'+
+    '<code>'+esc(r.proposed_file)+'</code></div><div><b>'+esc(r.imprint)+'</b> · '+esc(r.source_date)+
+    '<p class="note">'+esc(r.check)+'</p><small>'+esc(r.catalogue_rights)+'</small>'+
+    (files?'<p><b>'+text+'</b> · '+files+'</p>':'')+'</div>'+
+    '<div class="action"><a class="open" target="_blank" rel="noopener noreferrer" href="'+esc(r.url)+'">'+esc(r.library)+' ↗</a>'+
+    '<label><input data-rank="'+r.rank+'" type="checkbox" '+(marked(r)?'checked ':'')+(stored(r)?'disabled':'')+'>Saved</label></div></article>'
+ }).join('')||'<p>No matching works. Reset filters to return to the list.</p>'
+}
+el('items').onchange=e=>{
+ const r=rows.find(r=>r.rank===e.target.dataset.rank)
+ if(!r)return
+ if(e.target.checked)saved.add(r.url);else saved.delete(r.url)
+ try{localStorage.setItem(key,JSON.stringify([...saved]))}catch{el('feedback').textContent='Local storage unavailable. Ticks last until this page closes.'}
+ show()
+}
+for (const id of ['query','library','batch','hide'])el(id).oninput=show
+el('reset').onclick=()=>{for(const id of ['query','library','batch'])el(id).value='';el('hide').checked=false;show()}
+el('next').onclick=()=>{const r=filtered().find(r=>!marked(r));if(r)window.open(r.url,'_blank','noopener,noreferrer')}
+show()
+</script></html>

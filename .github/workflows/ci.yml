@@ -41,4 +41,5 @@ jobs:
         run: uv run black --check .
 
       - name: Pytest
-        run: uv run pytest
+        # Run the offline export and release checks as well as the base suite.
+        run: uv run --with pyarrow pytest

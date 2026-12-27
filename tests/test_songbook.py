@@ -443,3 +443,47 @@ def test_local_approval_binds_policy_and_exact_inventory(tmp_path, monkeypatch):
     (output / "public/catalog.json").write_text("{}")
     with pytest.raises(ValueError, match="inventory"):
         songbook.verify(master, output)
+
+
+@needs_renderer
+def test_reconcile_export_with_master_even_if_hashes_were_rewritten(tmp_path):
+    pytest.importorskip("pyarrow")
+    _, master = setup_master(tmp_path)
+    sources, policies = load_master(master)
+    key = "edition-a"
+    policies[key] = permissions(metadata="cleared", abc="cleared")
+    root = tmp_path / "2.1.0"
+    root.mkdir()
+    export(sources, policies, root)
+    private = read_json(root / "private/catalog.json")
+    index = root / "public/catalog.json"
+    public = read_json(index)
+
+    def verify(selected):
+        write_json(index, selected)
+        songbook.check_projection(root, sources, policies, private, selected)
+
+    verify(public)
+    for change in (
+        dict(title="unreviewed"),
+        dict(notes="leak"),
+        dict(route=[8]),
+        dict(publication=dict(metadata="cleared", abc="cleared", images="cleared")),
+    ):
+        edited = deepcopy(public)
+        edited["works"][0].update(change)
+        with pytest.raises(ValueError, match="metadata"):
+            verify(edited)
+    with pytest.raises(ValueError, match="permissions"):
+        verify(dict(public, works=[]))
+    with pytest.raises(ValueError, match="listing"):
+        verify(dict(public, pending_works=[{"edition_id": "hidden", "notes": "leak"}]))
+    row = public["works"][0]
+    abc = root / "public" / row["abc"]
+    abc.write_bytes(abc.read_bytes() + b"% private note\n")
+    row["abc_sha256"] = row["hashes"][row["abc"]] = digest(abc)
+    with pytest.raises(ValueError, match="cleaned private"):
+        verify(public)
+    private["works"][0]["publication"]["images"] = "cleared"
+    with pytest.raises(ValueError, match="private source"):
+        verify(public)

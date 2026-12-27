@@ -6,6 +6,13 @@ the files under `public/` are candidates for public distribution. Keep the
 master, the build root, the full export, review pages, checks, repository
 history and approval records private.
 
+The master is local. A change to the music starts in a new source edition.
+Pin that edition and reconcile the permission rows before building. A change
+to a grant starts in the master. Never edit either generated dataset, patch
+the live songbook repositories or promote a Hub snapshot to the master.
+The old [A Puño y Letra archive](https://huggingface.co/datasets/juancopi81/a-puno-y-letra)
+keeps its original v1.1.5 tag for citations. New editions belong here.
+
 The [public songbook](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.2.0)
 started at v1.0.0 with the 14 playable works and 81 listings of A Puño y Letra
 v1.1.5. Songbook v1.0.1 corrected the license heading and suggested credit.
@@ -141,16 +148,60 @@ songbook tag. Credit the underlying collection separately.
   Use the full digest the publisher has reviewed for the decision below.
 
 ```sh
-uv run python scripts/songbook.py approve "$MASTER" "$NEXT" --digest "$REVIEWED_DIGEST"
-uv run python scripts/songbook.py verify "$MASTER" "$NEXT" --require-approval
+uv run --with pyarrow python scripts/songbook.py approve "$MASTER" "$NEXT" --digest "$REVIEWED_DIGEST"
+uv run --with pyarrow python scripts/songbook.py verify "$MASTER" "$NEXT" --require-approval --rebuild
 ```
 
 The approval records an explicit publisher decision for these exact bytes.
 It is a local receipt. It grants no rights, changes no musical approvals and
-performs no network operation. Only after explicit publication approval,
-send the checked public file list to the intended public repository, tag the
-commit, restore the tag anonymously and verify its files, the four views
-and the website. Keep any private upload and website deployment separate.
+performs no network operation. Verification reconciles public metadata, people,
+listings, permission fields and clean ABC against the private export and master.
+Approval and `verify --rebuild` independently regenerate all files in a temporary
+directory using the reviewed public card and license. Use the same renderer
+and PyArrow version throughout a release. A different writer can change
+Parquet bytes. Investigate mismatches before approving any replacement.
+
+## Publish a pair
+
+Use the local receipt of the last verified release. Keep these receipts
+outside Git. Pin the private dataset ID in the ignored local file
+`out/songbook/hub.json` under the JSON key `private`. Use its full
+`owner/dataset` name. This file contains no credentials. The tool requires
+the local destination to match the last verified receipt and checks access
+on the Hub. The optional Hub client uses your existing Hugging Face login.
+For the current release you can check both heads and tags without writing
+anything to the Hub.
+
+```sh
+PRIOR=out/songbook/release-v1.2.0/verified.json
+uv run --with huggingface_hub python scripts/songbook.py verify "$MASTER" out/songbook/1.2.0 \
+  --require-approval --live-receipt "$PRIOR"
+```
+
+For a new candidate, use the paired command. The default checks the prior
+receipt, public comparison, local approval, exact reproducibility, destinations,
+remote heads, old tags, visibility and new tag availability. It performs no upload.
+
+```sh
+uv run --with huggingface_hub --with pyarrow python scripts/songbook.py publish "$MASTER" "$NEXT" \
+  --website ../tinta-y-aire --previous "$PRIOR" --digest "$REVIEWED_DIGEST"
+```
+
+Only after explicit approval for **both** uploads, repeat that command with
+`--execute`. It sends changed files from the reviewed inventories to the
+fixed private and public repositories in that order. It refuses deletions,
+uses the expected parent commit, never moves a tag and verifies that anonymous
+access to the private dataset fails. Each tag is restored in fresh storage,
+checked file by file and tested with the website. Public reads are signed out.
+
+Two remote commits cannot be atomic. The command saves a commit receipt for
+each side in `release-v<version>/`. After an interruption, inspect the receipts
+and rerun the read-only check before resuming the same approved build. If
+either head moved without its receipt, stop and reconcile the discrepancy.
+Do not reset a branch, adopt remote edits or invent a receipt. A credential
+holder can still edit the Hub directly. Limit write access accordingly.
+Only a verified pair earns `verified.json`. Check the hosted views and
+update the site pin separately after that. This command never deploys.
 
 ## Data and site integration
 
