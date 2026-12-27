@@ -6,12 +6,14 @@ the files under `public/` are candidates for public distribution. Keep the
 master, the build root, the full export, review pages, checks, repository
 history and approval records private.
 
-The [public songbook](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.1.0)
+The [public songbook](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.2.0)
 started at v1.0.0 with the 14 playable works and 81 listings of A Puño y Letra
 v1.1.5. Songbook v1.0.1 corrected the license heading and suggested credit.
-Version 1.1.0 adds three lead sheets from printed piano scores in *Mundo al Día*,
-with credited images and bar maps. It keeps all 14 earlier works and their
-approval status, for 17 playable works and 81 listings.
+Version 1.1.0 added three lead sheets from printed piano scores in *Mundo al Día*
+with credited images and bar maps. Version 1.2.0 adds *Teresita* and
+*Olaya Herrera* with ABC and metadata only. The default `transcriptions` view covers
+all 19 playable works. The `images` and `paired` views each have 17 rows.
+The 81 names-only listings and all earlier approvals are unchanged.
 
 The songbook and source collection versions serve different purposes.
 `release_version` identifies the songbook. Each work's `source_release` pins
@@ -113,9 +115,9 @@ local copy of the previous public selection for a comparison. The example
 assumes the same arrangement of local folders as the first release.
 
 ```sh
-NEXT=out/songbook/1.1.1
+NEXT=out/songbook/1.2.1
 uv run --with pyarrow python scripts/songbook.py build "$MASTER" "$NEXT" \
-  --website ../tinta-y-aire --baseline out/songbook/1.1.0/public \
+  --website ../tinta-y-aire --baseline out/songbook/1.2.0/public \
   --card-dir "$PUBLIC_DOCS"
 uv run python scripts/songbook.py verify "$MASTER" "$NEXT"
 ```
