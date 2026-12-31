@@ -15,6 +15,10 @@ out/
 # Locally supplied sources that are not cleared for the tracked golden dataset
 dataset/local_restricted/
 
+# Keep new musician review records local unless prepared for publication
+docs/eval/*_human_adjudication_*.json
+!docs/eval/*_human_adjudication_*_public.json
+
 # Local secrets and caches
 .env
 .cache/
