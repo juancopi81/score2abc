@@ -27,10 +27,11 @@ The older editing desk holds 22 saves. The catalog in
 `out/collection/latest/library` is the A Puño y Letra performing edition.
 The [songbook](docs/SONGBOOK.md) reads pinned collections and one private
 permission sheet to generate separate private and public directories.
-The [public Tinta y Aire dataset](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.3.0)
-adds five lead sheets from *Mundo al Día* and 27 from *Hojas Sueltas*.
-All 46 works have ABC downloads. Of these, 22 include credited scans and
-bar maps. The sections table lets readers find individual movements within a set.
+The [public Tinta y Aire dataset](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.3.1)
+has 46 playable works, including five from *Mundo al Día* and 27 from *Hojas Sueltas*.
+All 46 have ABC downloads, and 22 include credited scans and bar maps.
+The catalog lists another 111 works by name only. The sections table lets
+readers find individual movements within a set.
 A fresh clone contains the tools and tests. The full library, sources,
 drafts and historical sessions stay in the private workspace.
 

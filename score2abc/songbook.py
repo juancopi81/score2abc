@@ -17,7 +17,7 @@ LEGACY_COLUMNS = (*IDENTITY, *PERMISSIONS, "decision")
 BASIS = ("composition_basis", "piano_setting_basis", "scan_basis")
 COLUMNS = (*LEGACY_COLUMNS, *BASIS)
 STATES = {"pending", "cleared", "withheld"}
-VERSION = 2
+VERSION = 3
 
 
 def identifier(key: str) -> str:
@@ -307,7 +307,7 @@ def read_permissions(path: Path, rows: dict, *, legacy: bool = False) -> dict[st
 def load_master(master: Path) -> tuple[list[Collection], dict]:
     master = master.resolve(strict=True)
     spec = read_json(asset(master, "master.json"))
-    if spec["schema"] not in (1, VERSION):
+    if spec["schema"] not in (1, 2, VERSION):
         raise ValueError("Unsupported master format")
     sources = []
     for entry in spec["sources"]:
@@ -318,9 +318,14 @@ def load_master(master: Path) -> tuple[list[Collection], dict]:
     legacy = spec["schema"] == 1
     if not legacy:
         apply_printed_credits(sources, spec["printed_credits"])
-    return sources, read_permissions(
-        asset(master, "permissions.csv"), records(sources), legacy=legacy
-    )
+    policies = read_permissions(asset(master, "permissions.csv"), records(sources), legacy=legacy)
+    if spec["schema"] >= 3:
+        # Resolve the names-only default once for the plan, private preview and
+        # public exporter. Older snapshots require explicit listing clearance.
+        for policy in policies.values():
+            if policy["listing"] == "pending" and visibility(policy) != "playable":
+                policy["listing"] = "cleared"
+    return sources, policies
 
 
 def visibility(policy: dict) -> str:

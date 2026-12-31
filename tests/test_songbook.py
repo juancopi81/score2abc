@@ -413,6 +413,43 @@ def test_resolves_latest_once_and_stops_on_source_drift(tmp_path):
 
 
 @needs_renderer
+@pytest.mark.parametrize(
+    "listing, grants, expected",
+    [
+        ("pending", {}, "listed"),
+        ("pending", {"metadata": "cleared", "abc": "withheld"}, "listed"),
+        ("pending", {"abc": "cleared", "images": "cleared"}, "listed"),
+        ("withheld", {}, "private"),
+        ("cleared", {"abc": "withheld"}, "listed"),
+        ("pending", {"metadata": "cleared", "abc": "cleared"}, "playable"),
+    ],
+)
+def test_master_resolves_only_names_by_default(tmp_path, listing, grants, expected):
+    _, master = setup_master(tmp_path)
+    path = master / "permissions.csv"
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        (row,) = csv.DictReader(f)
+    row.update(listing=listing, decision="Publisher decision", **grants)
+    with path.open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=COLUMNS)
+        writer.writeheader()
+        writer.writerow(row)
+    before = path.read_bytes()
+    sources, policies = load_master(master)
+    assert visibility(policies["edition-a"]) == expected
+    assert songbook.plan(sources, policies)[0][expected] == 1
+    assert policies["edition-a"] == permissions(
+        listing="cleared" if expected == "listed" else listing, **grants
+    )
+    assert path.read_bytes() == before
+
+    # A pre-default master must still reproduce its original private inventory.
+    spec = master / "master.json"
+    write_json(spec, dict(read_json(spec), schema=2))
+    assert load_master(master)[1]["edition-a"] == permissions(listing=listing, **grants)
+
+
+@needs_renderer
 def test_abc_with_and_without_scans_and_private_notes(tmp_path):
     pq = pytest.importorskip("pyarrow.parquet")
     source, master = setup_master(tmp_path)
@@ -432,7 +469,7 @@ def test_abc_with_and_without_scans_and_private_notes(tmp_path):
     )
     private.data["works"][0]["credits"] = [contributor("secret")]
     private.data["people"][0].update(person_id="secret", name="Secret")
-    policies["secret"] = permissions()
+    policies["secret"] = permissions(listing="withheld")
     text, scans = tmp_path / "0.1.0", tmp_path / "0.1.1"
     for stage in (text, scans):
         stage.mkdir()
@@ -479,7 +516,30 @@ def test_local_approval_binds_policy_and_exact_inventory(tmp_path, monkeypatch):
     (docs / "LICENSE.md").write_text("Example terms")
     result = songbook.build(master, output, tmp_path / "website", None, docs)
     assert not result["approved"]
-    assert read_json(output / "public/catalog.json")["works"] == []
+    public = read_json(output / "public/catalog.json")
+    assert public["works"] == []
+    (listing,) = public["pending_works"]
+    assert listing["edition_id"] == "edition-a"
+    assert set(listing) == {
+        "id",
+        "edition_id",
+        "work_id",
+        "collection_id",
+        "title",
+        "alternative_titles",
+        "genre",
+        "composer",
+        "composer_certainty",
+        "credits",
+    }
+    assert not public["compositions"]
+    folder = output / "public"
+    assert {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()} == {
+        "LICENSE.md",
+        "README.md",
+        "SHA256SUMS",
+        "catalog.json",
+    }
     assert not (output / "public/metadata.parquet").exists()
     with pytest.raises(ValueError, match="Awaiting"):
         songbook.verify(master, output, require_approval=True)

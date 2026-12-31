@@ -13,18 +13,19 @@ the live songbook repositories or promote a Hub snapshot to the master.
 The old [A Puño y Letra archive](https://huggingface.co/datasets/juancopi81/a-puno-y-letra)
 keeps its original v1.1.5 tag for citations. New editions belong here.
 
-The [public songbook](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.3.0)
+The [public songbook](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.3.1)
 started at v1.0.0 with the 14 playable works and 81 listings of A Puño y Letra
 v1.1.5. Songbook v1.0.1 corrected the license heading and suggested credit.
 Version 1.1.0 added three lead sheets from printed piano scores in *Mundo al Día*
 with credited images and bar maps. Version 1.2.0 added *Teresita* and
 *Olaya Herrera* with ABC and metadata only.
 
-Version 1.3.0 adds 27 lead sheets from *Hojas Sueltas*. The default
-`transcriptions` view covers all 46 playable works. The `images` and `paired`
-views each have 34 pages from 22 works. The `sections` view indexes 36 sections
-across five sets, including 16 movements. The 81 names-only listings stay
-in the catalog.
+Version 1.3.0 added 27 lead sheets from *Hojas Sueltas*. Version 1.3.1
+lists 111 further works by name in `catalog.json` alone. These include 81
+from *A Puño y Letra*, 17 from *Mundo al Día* and 13 from *Hojas Sueltas*.
+The default `transcriptions` view covers all 46 playable works. The `images`
+and `paired` views each have 34 pages from 22 works. The `sections` view
+indexes 36 sections across five sets, including 16 movements.
 
 The songbook and source collection versions serve different purposes.
 `release_version` identifies the songbook. Each work's `source_release` pins
@@ -129,7 +130,13 @@ fresh master directory. Reconcile rights with the prior sheet by stable
 ID and the actual affected files. Check prior withdrawals explicitly.
 Initialization reads the source permissions and never edits an existing sheet.
 
-Schema 2 masters keep `printed_credits` in `master.json`, keyed by the
+Schema 3 masters list every nonplayable edition by name unless its
+`listing` is `withheld`. Before moving a previous master to schema 3, review
+every pending listing and mark any exceptions in the new sheet. Keep the
+original snapshot for verification. Schemas 1 and 2 retain their original
+rule requiring an explicit `cleared` listing.
+
+Schema 2 and 3 masters keep `printed_credits` in `master.json`, keyed by the
 permanent `work_id`. For a piano study, the songbook derives its single
 lead-sheet ID as `<work_id>-lead`. Keep that work ID even if the title
 or attribution is revised. Earlier schema 1 masters still resolve their
@@ -159,12 +166,18 @@ the sheet, master, or crosswalk in either dataset.
 | --- | --- |
 | Both `metadata` and `abc` cleared | Playable edition with clean ABC and catalog metadata. |
 | Playable with `images`, `alignment` or `audio` cleared | Include only the individually cleared extras. Audio means the verified MP3. |
-| No playable edition and `listing` cleared | Only the identifiers, titles, genre and contributor credits in `pending_works`. |
-| Anything else | No entry. A person shared with another visible work can still appear. |
+| No playable edition and `listing` pending or cleared | Only identifiers, titles, genre and contributor credits in `pending_works`. |
+| No playable edition and `listing` withheld | No entry. A person shared with another visible work can still appear. |
+
+The private catalog records the effective names-only permission as
+`listing: cleared` for default listings. The CSV keeps the original decision.
+This default grants no permission for full metadata, research notes, files
+or table rows. Review names, aliases and credits before publishing. A playable
+edition appears only in `works`.
 
 For example, to release a transcription without reproducing the page, clear
 `metadata` and `abc` and withhold `images`. Decide separately about the map.
-Withdrawing a playable edition can leave a listing if `listing` remains cleared.
+To withdraw a playable edition and its name, withhold both `abc` and `listing`.
 A new build affects future releases only. It cannot take back existing downloads
 or old repository history. Musician approval has no effect on these permissions.
 
@@ -175,9 +188,9 @@ local copy of the previous public selection for a comparison. The example
 assumes the same arrangement of local folders as the first release.
 
 ```sh
-NEXT=out/songbook/1.3.1
+NEXT=out/songbook/1.3.2
 uv run --with pyarrow python scripts/songbook.py build "$MASTER" "$NEXT" \
-  --website ../tinta-y-aire --baseline out/songbook/1.3.0/public \
+  --website ../tinta-y-aire --baseline out/songbook/1.3.1/public \
   --card-dir "$PUBLIC_DOCS"
 uv run python scripts/songbook.py verify "$MASTER" "$NEXT"
 ```
@@ -226,8 +239,8 @@ For the current release you can check both heads and tags without writing
 anything to the Hub.
 
 ```sh
-PRIOR=out/songbook/release-v1.3.0/verified.json
-uv run --with huggingface_hub python scripts/songbook.py verify "$MASTER" out/songbook/1.3.0 \
+PRIOR=out/songbook/release-v1.3.1/verified.json
+uv run --with huggingface_hub python scripts/songbook.py verify "$MASTER" out/songbook/1.3.1 \
   --require-approval --live-receipt "$PRIOR"
 ```
 
