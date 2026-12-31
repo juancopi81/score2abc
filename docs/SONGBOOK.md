@@ -13,18 +13,71 @@ the live songbook repositories or promote a Hub snapshot to the master.
 The old [A Puño y Letra archive](https://huggingface.co/datasets/juancopi81/a-puno-y-letra)
 keeps its original v1.1.5 tag for citations. New editions belong here.
 
-The [public songbook](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.2.0)
+The [public songbook](https://huggingface.co/datasets/juancopi81/tinta-y-aire/tree/v1.3.0)
 started at v1.0.0 with the 14 playable works and 81 listings of A Puño y Letra
 v1.1.5. Songbook v1.0.1 corrected the license heading and suggested credit.
 Version 1.1.0 added three lead sheets from printed piano scores in *Mundo al Día*
-with credited images and bar maps. Version 1.2.0 adds *Teresita* and
-*Olaya Herrera* with ABC and metadata only. The default `transcriptions` view covers
-all 19 playable works. The `images` and `paired` views each have 17 rows.
-The 81 names-only listings and all earlier approvals are unchanged.
+with credited images and bar maps. Version 1.2.0 added *Teresita* and
+*Olaya Herrera* with ABC and metadata only.
+
+Version 1.3.0 adds 27 lead sheets from *Hojas Sueltas*. The default
+`transcriptions` view covers all 46 playable works. The `images` and `paired`
+views each have 34 pages from 22 works. The `sections` view indexes 36 sections
+across five sets, including 16 movements. The 81 names-only listings stay
+in the catalog.
 
 The songbook and source collection versions serve different purposes.
 `release_version` identifies the songbook. Each work's `source_release` pins
 its collection edition. Existing collection tags and links remain valid.
+
+## Sets and movements
+
+Keep the complete performing order and a single ABC in the edition row.
+A numbered dance in a set can have its own address without becoming a new
+composition or a separate approval. Assign a distinct work ID only when
+there is evidence of an independent work. Keep the IDs of existing sections
+when the labels, order or boundaries change.
+
+For a mapped set, `works[].sections` partitions the entire route into
+contiguous ranges of visits. `first_visit` and `last_visit` are inclusive,
+starting at one. To play a section, use
+`route.slice(first_visit - 1, last_visit)` in JavaScript. Seek and stop on
+those visits in the full player timeline so tempo, key and repeats survive.
+`source_bars` is a sorted list of distinct physical bars for comparison.
+For example, a section visiting 4, 5, 4, 6 has three distinct source bars
+and four visits. A written return can refer to the same physical bar.
+
+The optional `sections` view in `data/sections.parquet` joins to
+`transcriptions` by `edition_id` within the same version. Use `section_id`
+for links and `label.es` or `label.en` for display. Count only rows with
+`kind == "movement"` as movements. Other kinds are `introduction`, `return`,
+`coda` and `ending`. Mark an incomplete part with `completeness` equal to
+`fragment` or `gap`. Omit the view when no visible edition has sections.
+Grouping training and evaluation examples by work keeps linked sections,
+repeated pages and the complete edition together.
+
+## Piano readings from separate sources
+
+A collection with `collection_type: editorial` can bring together independent
+prints and manuscripts. Keep the institution, byline and record with each
+work. A handwritten piano score uses `source_kind: manuscript`,
+`source_instrumentation: piano` and `arrangement: editorial_lead_sheet`.
+For multiple display pages, the alignment has an ordered `display_pages`
+list instead of the earlier single `display_page`. Retain each page's source
+hash. Identify a system by both its page and its number within that page.
+
+In the JSON catalog, `editorial_notes` distinguishes source readings from
+reduction choices. The optional `comparisons` list records a representative
+difference per source bar. `reduction_losses` distinguishes the selected
+line from a study alternative. `source_gaps` records missing material.
+Keep full study notes and two-hand MusicXML private. Only reader-facing
+bilingual annotations belong in the exportable fields.
+
+Some piano studies use `chord_timing: written_at_graces`. The chord begins
+on the beat while a grace group delays its principal attack. Check the
+written offset, the recorded displacement and the principal pitch before
+reproducing that clock. Compare the full result to the pinned events,
+including the end of the preceding chord. Leave melody timing intact.
 
 ## Paired releases
 
@@ -122,9 +175,9 @@ local copy of the previous public selection for a comparison. The example
 assumes the same arrangement of local folders as the first release.
 
 ```sh
-NEXT=out/songbook/1.2.1
+NEXT=out/songbook/1.3.1
 uv run --with pyarrow python scripts/songbook.py build "$MASTER" "$NEXT" \
-  --website ../tinta-y-aire --baseline out/songbook/1.2.0/public \
+  --website ../tinta-y-aire --baseline out/songbook/1.3.0/public \
   --card-dir "$PUBLIC_DOCS"
 uv run python scripts/songbook.py verify "$MASTER" "$NEXT"
 ```
@@ -173,8 +226,8 @@ For the current release you can check both heads and tags without writing
 anything to the Hub.
 
 ```sh
-PRIOR=out/songbook/release-v1.2.0/verified.json
-uv run --with huggingface_hub python scripts/songbook.py verify "$MASTER" out/songbook/1.2.0 \
+PRIOR=out/songbook/release-v1.3.0/verified.json
+uv run --with huggingface_hub python scripts/songbook.py verify "$MASTER" out/songbook/1.3.0 \
   --require-approval --live-receipt "$PRIOR"
 ```
 

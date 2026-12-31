@@ -9,6 +9,7 @@ import re
 import shutil
 import tempfile
 from bisect import bisect_right
+from fractions import Fraction
 from pathlib import Path
 
 from .score_eval_abc import normalize_abc
@@ -171,25 +172,90 @@ def editorial_decisions(notes: dict) -> list[dict]:
 def download_abc(abc: str) -> str:
     """Remove private notes and source comments while retaining P, Q and music directives."""
     return "".join(
-        line
+        (
+            line.replace(
+                "%%text Cifrado editorial. Uso privado.", "%%text Cifrado editorial. Tinta y Aire."
+            )
+            if line.rstrip() == "%%text Cifrado editorial. Uso privado."
+            else line
+        )
         for line in abc.splitlines(keepends=True)
         if not re.match(r"^\s*(?:%(?!%)|[NS]:)", line)
     )
 
 
-def check_download(abc: str, canonical: dict, performance: dict) -> str:
+def align_grace_chords(canonical: dict, played: dict) -> None:
+    """Reproduce the piano studies' written chord clock without moving note attacks.
+
+    abc2svg places a symbol on the principal attack after its grace group.
+    Accept only that specific displacement, including the previous chord's
+    end. The caller still compares the full result against the saved events.
+    """
+    bpm = played["bpm"]
+    quarter = canonical["ticks_per_quarter"]
+    edges = []
+    for visit in played["visits"]:
+        measure = canonical["measures"][visit["measure"] - 1]
+        for chord in measure["chords"]:
+            tick = chord["onset_ticks"]
+            time = visit["time"] + float(Fraction(tick * 2, quarter)) * 30 / bpm
+            edges.append((chord["symbol"], time, measure, tick))
+
+    def align(before, position):
+        if position == len(edges):
+            if abs(before - played["dur"]) >= 0.001:
+                raise ValueError("Unexpected last chord end")
+            return before
+        _, time, measure, tick = edges[position]
+        if abs(before - time) < 0.001:
+            return before
+        attacks = [n for n in played["melody"] if time - 0.00025 <= n["time"] <= before + 0.00025]
+        if (
+            before > time
+            and any(abs(n["time"] - time) < 0.00025 for n in attacks)
+            and any(
+                note["onset_ticks"] == tick
+                and abs(before - time - note["duration_ticks"] * 20 / (quarter * bpm)) < 0.00025
+                and any(
+                    a["midi"] == note["pitch_midi"] and abs(a["time"] - before) < 0.00025
+                    for a in attacks
+                )
+                for note in measure["notes"]
+            )
+        ):
+            return time
+        raise ValueError("Chord edge does not match a delayed grace-group attack")
+
+    sounding = (i for i, edge in enumerate(edges) if edge[0] != "N.C.")
+    for event, i in zip(played["chords"], sounding, strict=True):
+        if edges[i][0] != event["symbol"]:
+            raise ValueError("Unexpected chord symbol")
+        start = event["start"]
+        end = start + event["duration"]
+        left, right = align(start, i), align(end, i + 1)
+        if right <= left:
+            raise ValueError("Invalid written chord duration")
+        if (left, right) != (start, end):
+            event.update(start=left, duration=right - left)
+
+
+def check_download(abc: str, canonical: dict, performance: dict, *, chord_timing=None) -> str:
     """Reparse the standalone file and compare music, including ties and tempo."""
     clean = download_abc(abc)
-    check_performance(clean, canonical, performance)
+    check_performance(clean, canonical, performance, chord_timing=chord_timing)
     return clean
 
 
-def check_performance(text: str, canonical: dict, performance: dict) -> None:
+def check_performance(text: str, canonical: dict, performance: dict, *, chord_timing=None) -> None:
     """Compare notation and performed events after a header or offset change."""
     parsed = normalize_abc(text, include_performance=True)
     played = parsed.pop("performance", None)
     if not played or played["errors"] or played["warnings"] or parsed != canonical:
         raise ValueError("Download changes written music or play order")
+    if chord_timing == "written_at_graces":
+        align_grace_chords(parsed, played)
+    elif chord_timing is not None:
+        raise ValueError("Unknown chord timing convention")
 
     def musical(items):
         return [{k: v for k, v in item.items() if k != "index"} for item in items]

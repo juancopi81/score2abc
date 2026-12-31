@@ -1,6 +1,7 @@
 """A small synthetic collection. No private sources or network access."""
 
 import shutil
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -44,6 +45,32 @@ def test_asset_must_be_a_file_inside_the_library(tmp_path):
     for name in ("alias", "../outside", str(outside), "missing"):
         with pytest.raises(ValueError):
             edition.asset(lib, name)
+
+
+@needs_renderer
+def test_written_chord_at_graces_survives_clean_download_without_moving_attacks():
+    abc = (
+        "X:1\nT:Example\nM:3/4\nL:1/4\nQ:1/4=120\nK:C\n"
+        '%%text Cifrado editorial. Uso privado.\n"C"c "G"{AB}d2 |]\n'
+    )
+    score = edition.normalize_abc(abc, include_performance=True)
+    native = score.pop("performance")
+    saved = deepcopy(native)
+    edition.align_grace_chords(score, saved)
+    assert saved["melody"] == native["melody"]
+    first, second = saved["chords"]
+    assert first["duration"] == second["start"] == 0.5
+    assert native["chords"][1]["start"] > 0.5
+    clean = edition.check_download(abc, score, saved, chord_timing="written_at_graces")
+    assert clean == abc.replace("Uso privado.", "Tinta y Aire.")
+    with pytest.raises(ValueError, match="performed chords"):
+        edition.check_download(abc, score, saved)
+    second["start"] += 0.01
+    with pytest.raises(ValueError, match="performed chords"):
+        edition.check_download(abc, score, saved, chord_timing="written_at_graces")
+    native["chords"][1]["start"] -= 0.02
+    with pytest.raises(ValueError, match="grace-group"):
+        edition.align_grace_chords(score, native)
 
 
 @needs_renderer

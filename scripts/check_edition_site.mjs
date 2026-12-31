@@ -97,10 +97,14 @@ try {
         scans += checkPages(out, page.id, r, info.manuscript);
       }
     }
-    if (r.source_kind === "printed_piano") {
+    const pianoManuscript = r.source_kind === "manuscript" && r.source_instrumentation === "piano";
+    if (r.source_kind === "printed_piano" || pianoManuscript) {
       printed.works++;
       const languages = ["es", "en"];
-      if (languages.some(lang => !printedSource(r, info.source[lang])))
+      if (languages.some(lang => pianoManuscript
+          ? !r.source_repository || !info.source[lang].includes(r.source_repository)
+            || !/piano/i.test(info.source[lang]) || !/manuscri|handwrit/i.test(info.source[lang])
+          : !printedSource(r, info.source[lang])))
         printed.incorrectSources.push(page.id);
       if (languages.some(lang => !editorialCredit(info.source[lang], lang) ||
           info.changes[lang].some(x => /tal cual de la colección|straight from the collection/i.test(x))))
@@ -108,10 +112,14 @@ try {
       if (r.images && r.alignment) {
         const ms = info.manuscript;
         if (!cleared) checkPages(out, page.id, r, ms);
-        const { systems, bars, display_page: display } = json(join(library, r.alignment));
-        assert.equal(ms.pages.length, 1);
-        assert.deepEqual([ms.pages[0].width, ms.pages[0].height], [display.width, display.height]);
-        if (!cleared) assert.equal(r.source_sha256, display.source_sha256);
+        const { systems, bars, display_page, display_pages } = json(join(library, r.alignment));
+        const displays = display_pages ?? [display_page];
+        assert.equal(ms.pages.length, displays.length);
+        for (const [i, display] of displays.entries()) {
+          assert.deepEqual([ms.pages[i].width, ms.pages[i].height], [display.width, display.height]);
+          if (!cleared) assert.equal(r.source_sha256, display.source_sha256);
+        }
+        assert.equal(ms.bars.length, bars.length);
         for (const [i, s] of systems.entries()) {
           printed.regions++;
           const line = ms.lines[i];
@@ -164,7 +172,7 @@ try {
     for (const language of ["es", "en"]) {
       const { text } = abcFile(raw, info, language, downloadTerms);
       assert.ok(text.includes("N:" + r.edition_id + ", " + catalog.release_version));
-      if (r.source_kind === "printed_piano") {
+      if (r.source_kind === "printed_piano" || pianoManuscript) {
         const source = info.source[language].replace(/\s+/g, " ").replaceAll("%", "\\%").trim();
         assert.ok(text.split("\n").includes("S:" + source), page.id);
       }

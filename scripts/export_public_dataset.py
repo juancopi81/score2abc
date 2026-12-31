@@ -40,6 +40,7 @@ CONFIGS = {
     "transcriptions": "data/transcriptions.parquet",
     "images": "data/images.parquet",
 }
+SONGBOOK_CONFIGS = {**CONFIGS, "sections": "data/sections.parquet"}
 LISTING_FIELDS = """id edition_id work_id collection_id title alternative_titles genre
 composer composer_certainty credits""".split()
 CREDIT_FIELDS = {"person_id", "name", "role", "certainty", "source"}
@@ -154,11 +155,12 @@ def copy_selection(source: Path, dest: Path) -> dict:
 
 
 def write_tables(root: Path, catalog: dict) -> dict[str, int]:
-    """One row per edition for text, one per manuscript page for image views."""
+    """One row per edition for text, per page for images and per indexed section for navigation."""
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    rows = {name: [] for name in CONFIGS}
+    configs = SONGBOOK_CONFIGS if catalog.get("songbook_version") else CONFIGS
+    rows = {name: [] for name in configs}
     optional = [k for k in EDITION_FIELDS if any(k in r for r in catalog["works"])]
     if catalog.get("songbook_version"):
         optional += [
@@ -182,6 +184,9 @@ def write_tables(root: Path, catalog: dict) -> dict[str, int]:
                 "printed_chords",
                 "printed_credit",
                 "printed_credit_status",
+                "source_instrumentation",
+                "completeness",
+                "chord_timing",
             )
             if any(k in r for r in catalog["works"])
         ]
@@ -202,6 +207,23 @@ def write_tables(root: Path, catalog: dict) -> dict[str, int]:
             route=r["route"],
         )
         rows["metadata"].append(common)
+        sections = r.get("sections", []) if "sections" in rows else []
+        for section in sections:
+            rows["sections"].append(
+                {
+                    **{
+                        key: common[key]
+                        for key in (
+                            "collection_id",
+                            "work_id",
+                            "edition_id",
+                            "release_version",
+                            "title",
+                        )
+                    },
+                    **section,
+                }
+            )
         text = {**common, "abc": (root / r["abc"]).read_text("utf-8")}
         rows["transcriptions"].append(text)
         alignment = (root / r["alignment"]).read_text("utf-8") if r.get("alignment") else None
@@ -216,7 +238,7 @@ def write_tables(root: Path, catalog: dict) -> dict[str, int]:
             rows["paired"].append({**text, **image, "alignment_json": alignment})
 
     (root / "data").mkdir()
-    for config, name in CONFIGS.items():
+    for config, name in configs.items():
         if not rows[config]:
             continue
         table = pa.Table.from_pylist(rows[config])

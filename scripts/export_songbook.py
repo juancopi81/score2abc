@@ -10,6 +10,7 @@ from PIL import Image
 
 from score2abc.edition import (
     EDITION_FIELDS,
+    align_grace_chords,
     asset,
     check_download,
     digest,
@@ -20,12 +21,14 @@ from score2abc.edition import (
 from score2abc.songbook import Collection, visibility
 from score2abc.study import parse_music
 from scripts.export_public_dataset import (
-    CONFIGS,
     CREDIT_FIELDS,
     FIELDS,
     include_listings,
     inventory,
     write_tables,
+)
+from scripts.export_public_dataset import (
+    SONGBOOK_CONFIGS as CONFIGS,
 )
 
 # New internal edition fields never become public by default.
@@ -36,7 +39,8 @@ METADATA = (
     partial_bars meter_errors bar_exceptions partial_joins instrumentation work_country
     has_simultaneous_pitches tonal_note source_credit source_kind chord_origin arrangement
     source_title issue source_date source_page source_record source_repository printed_chords
-    printed_credit printed_credit_status written_source_bars""".split(),
+    printed_credit printed_credit_status written_source_bars source_instrumentation
+    sections editorial_notes source_gaps reduction_losses completeness chord_timing""".split(),
 )
 
 
@@ -60,7 +64,9 @@ def _catalog(sources, policies, version, public):
         if not visible:
             continue
         meta = source.data["collections"][0]
-        collections.append(_pick(meta, ("collection_id", "title", "country", "source_credit")))
+        collections.append(
+            _pick(meta, ("collection_id", "title", "country", "source_credit", "collection_type"))
+        )
         needed = set()
         for row in visible:
             for credit in row["credits"]:
@@ -154,7 +160,11 @@ def _private_work(source: Collection, r: dict, policy: dict, root: Path):
         out["hashes"][out["piano"]] = piano["sha256"]
         text = (root / out["abc"]).read_text("utf-8")
         canon, perf = parse_music(text)
-        if perf != read_json(root / out["events"]) or canon["route"] != r["route"]:
+        saved = read_json(root / out["events"])
+        if perf["chords"] != saved["chords"] and r.get("source_instrumentation") == "piano":
+            align_grace_chords(canon, perf)
+            out["chord_timing"] = "written_at_graces"
+        if perf != saved or canon["route"] != r["route"]:
             raise ValueError(f"Changed piano reduction playback {key}")
         out["canonical"] = f"Events/{key}/canonical.json"
         write_json(root / out["canonical"], canon)
@@ -178,11 +188,18 @@ def _public_work(source, original, row, private, root):
     out["publication"] = {"metadata": "cleared", "abc": "cleared"}
     canonical = read_json(private / row["canonical"])
     perf = read_json(private / row["events"])
-    text = check_download((private / row["abc"]).read_bytes().decode(), canonical, perf)
+    text = check_download(
+        (private / row["abc"]).read_bytes().decode(),
+        canonical,
+        perf,
+        chord_timing=row.get("chord_timing"),
+    )
     if not source.pairs and text.encode() != (private / row["download"]).read_bytes():
         raise ValueError(f"Unverified standalone download {key}")
     # Public offsets refer to the stripped ABC, not the editorial file.
     parsed, played = parse_music(text)
+    if row.get("chord_timing") == "written_at_graces":
+        align_grace_chords(parsed, played)
     fields = music_fields(text, parsed, played, row["tempo"]["source"])
     fields["tempo"] = {**row["tempo"], **fields["tempo"]}
     out.update(fields)
@@ -267,6 +284,12 @@ def _preview_docs(folder, data, public, counts):
         ]
     )
     lines.extend(f"- `{k}` includes {n} rows in `{CONFIGS[k]}`." for k, n in counts.items())
+    if "sections" in counts:
+        lines.append(
+            "Join sections to a lead sheet by `edition_id`. For each section take "
+            "`route[first_visit - 1:last_visit]` in Python. Count movements with "
+            "`kind == 'movement'`. Introductions, returns and codas have their own rows."
+        )
     if "paired" in counts:
         lines.append(
             "Image and paired views include only works with an included page. "

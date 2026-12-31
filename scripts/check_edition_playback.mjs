@@ -25,6 +25,12 @@ const group = (events, visits, clock, field) => {
   let visit = 0;
   for (const event of [...events].sort((a,b) => a.time - b.time)) {
     while (visit + 1 < visits.length && visits[visit+1][clock] <= event.time + 1e-6) visit++;
+    // At a jump the saved visit clock can be a few microseconds later
+    // than its first attack. Only cross a boundary confirmed by the
+    // event's own written bar, never on timing proximity alone.
+    const next = visits[visit + 1];
+    if (clock === "time" && next && event.bar !== visits[visit].measure &&
+        event.bar === next.measure && next.time - event.time <= 0.0001) visit++;
     groups[visit].push(event[field]);
   }
   return groups.map(list => list.sort((a,b) => a-b));

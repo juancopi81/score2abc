@@ -48,6 +48,46 @@ class Collection:
         }
 
 
+def check_sections(row: dict, source_route: list[int]) -> None:
+    """Sections partition performed visits. A return need not increase the written bar."""
+    if "sections" not in row:
+        return
+    seen = set()
+    start = 1
+    for section in row["sections"]:
+        if set(section) != {
+            "section_id",
+            "kind",
+            "label",
+            "first_visit",
+            "last_visit",
+            "source_bars",
+            "completeness",
+        }:
+            raise ValueError("Unexpected section fields")
+        key = identifier(section["section_id"])
+        stop = section["last_visit"]
+        if (
+            key in seen
+            or not key.startswith(row["work_id"] + "-")
+            or type(section["first_visit"]) is not int
+            or section["first_visit"] != start
+            or type(stop) is not int
+            or not start <= stop <= len(source_route)
+            or section["kind"] not in {"movement", "introduction", "coda", "return", "ending"}
+            or set(section["label"]) != {"es", "en"}
+            or not all(isinstance(v, str) and v.strip() for v in section["label"].values())
+            or any(type(n) is not int for n in section["source_bars"])
+            or section["source_bars"] != sorted(set(source_route[start - 1 : stop]))
+            or section["completeness"] not in {"complete", "fragment", "gap"}
+        ):
+            raise ValueError(f"Invalid section {key}")
+        seen.add(key)
+        start = stop + 1
+    if not seen or start != len(source_route) + 1:
+        raise ValueError(f"Incomplete section route for {row['work_id']}")
+
+
 def _piano_edition(root: Path, manifest: dict) -> tuple[dict, dict]:
     """Read the portable, paired piano edition, never the earlier study catalogs."""
     pins = manifest["sha256"]
@@ -77,7 +117,14 @@ def _piano_edition(root: Path, manifest: dict) -> tuple[dict, dict]:
         pair = by_work[row["work_id"]]
         files = pair["files"]
         if not (
-            row["source_kind"] == "printed_piano"
+            (
+                row["source_kind"] == "printed_piano"
+                or (
+                    row["source_kind"] == "manuscript"
+                    and row.get("source_instrumentation") == "piano"
+                    and row.get("arrangement") == "editorial_lead_sheet"
+                )
+            )
             and row["chord_origin"] == "editorial"
             and row["approved"] is False
             and pair["approved"] is False
@@ -97,10 +144,16 @@ def _piano_edition(root: Path, manifest: dict) -> tuple[dict, dict]:
         ):
             raise ValueError(f"Inconsistent piano pair for {row['edition_id']}")
         mapping = read_json(asset(root / "library", row["alignment"]))
+        pages = (
+            mapping["display_pages"] if "display_pages" in mapping else [mapping["display_page"]]
+        )
         systems = {(s["page"], s["system"]): s["written"] for s in mapping["systems"]}
         if (
             len(systems) != len(mapping["systems"])
-            or mapping["display_page"]["source_sha256"] != row["source_sha256"]
+            or not pages
+            or ("images" in row and len(pages) != len(row["images"]))
+            or any(page["source_sha256"] != row["source_sha256"] for page in pages)
+            or any(not 1 <= page <= len(pages) for page, _ in systems)
             or [b["bar"] for b in mapping["bars"]] != list(range(1, row["written"] + 1))
             or {b["written"] for b in mapping["bars"]} != set(range(1, pair["written"] + 1))
         ):
@@ -109,6 +162,12 @@ def _piano_edition(root: Path, manifest: dict) -> tuple[dict, dict]:
             region = systems.get((bar["page"], bar["system"]))
             if not region or not region[0] <= bar["written"] <= region[1]:
                 raise ValueError(f"Invalid source system for {row['edition_id']} bar {bar['bar']}")
+        if "sections" in row:
+            written = [b["written"] for b in mapping["bars"]]
+            route = row["route"]
+            if len(route) != row["played"] or any(not 1 <= b <= len(written) for b in route):
+                raise ValueError("Invalid section playback route")
+            check_sections(row, [written[b - 1] for b in route])
         # The study used revision for editorial versions, not musician approvals.
         row.update(revision=None, status="draft", bpm=row["tempo"]["bpm"])
         row.setdefault("alternative_titles", [])

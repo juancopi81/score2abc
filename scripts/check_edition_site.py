@@ -45,6 +45,7 @@ def check_site(library: Path, website: Path, *, reference: Path | None = None) -
                 d["text"],
                 read_json(reference / row["canonical"]),
                 read_json(reference / row["events"]),
+                chord_timing=row.get("chord_timing"),
             )
         except ValueError as exc:
             raise ValueError(f"{d['id']} ({d['language']}): {exc}") from exc

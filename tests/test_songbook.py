@@ -18,6 +18,7 @@ from score2abc.songbook import (
     PERMISSIONS,
     Collection,
     apply_printed_credits,
+    check_sections,
     collection,
     initial,
     initialize,
@@ -33,6 +34,73 @@ from scripts.songbook_review import compare_public
 
 def permissions(**values):
     return {**dict.fromkeys(PERMISSIONS, "pending"), **values}
+
+
+def section(work, n, start, end, bars, kind="movement"):
+    return dict(
+        section_id=f"{work}-s{n}",
+        kind=kind,
+        label={"es": f"Parte {n}", "en": f"Part {n}"},
+        first_visit=start,
+        last_visit=end,
+        source_bars=bars,
+        completeness="complete",
+    )
+
+
+def test_sections_partition_visits_with_repeats_and_written_returns():
+    route = [1, 2, 3, 2, 3, 1]
+    sections = [
+        section("set", 1, 1, 1, [1], "introduction"),
+        section("set", 2, 2, 5, [2, 3]),
+        section("set", 3, 6, 6, [1], "return"),
+    ]
+    check_sections(dict(work_id="set", sections=sections), route)
+    for change in [
+        dict(first_visit=1),
+        dict(first_visit=3),
+        dict(last_visit=7),
+        dict(section_id="set-s1"),
+        dict(section_id="other-s2"),
+        dict(source_bars=[1, 2, 3]),
+        dict(label={"es": "Parte"}),
+        dict(private_notes="secret"),
+    ]:
+        invalid = deepcopy(sections)
+        invalid[1].update(change)
+        with pytest.raises(ValueError, match="section"):
+            check_sections(dict(work_id="set", sections=invalid), route)
+    with pytest.raises(ValueError, match="Incomplete"):
+        check_sections(dict(work_id="set", sections=sections[:-1]), route)
+
+
+@needs_renderer
+def test_one_abc_with_linked_sections_and_a_private_set(tmp_path):
+    pq = pytest.importorskip("pyarrow.parquet")
+    _, master = setup_master(tmp_path)
+    sources, policies = load_master(master)
+    row = sources[0].data["works"][0]
+    key = row["work_id"]
+    row["sections"] = [section(key, 1, 1, 2, [1, 2]), section(key, 2, 3, 3, [1], "return")]
+    check_sections(row, row["route"])
+    other = deepcopy(sources[0])
+    other.data["collections"][0].update(collection_id="hidden")
+    other.data["works"][0].update(
+        edition_id="hidden",
+        work_id="hidden",
+        collection_id="hidden",
+        sections=[section("hidden", 1, 1, 3, [1, 2])],
+    )
+    policies["hidden"] = permissions()
+    policies[row["edition_id"]] = permissions(metadata="cleared", abc="cleared")
+    root = tmp_path / "1.0.0"
+    root.mkdir()
+    counts = export([*sources, other], policies, root)
+    assert counts["private"]["sections"] == 3
+    assert counts["public"] == dict(metadata=1, transcriptions=1, sections=2)
+    published = pq.read_table(root / "public/data/sections.parquet").to_pylist()
+    assert [s["section_id"] for s in published] == [f"{key}-s1", f"{key}-s2"]
+    assert all(s["edition_id"] == row["edition_id"] and "abc" not in s for s in published)
 
 
 def test_license_distinguishes_songbook_release_from_source_collection():
