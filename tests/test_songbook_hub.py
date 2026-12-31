@@ -1,6 +1,8 @@
 """Exercise the paired release boundary without a Hub account or network."""
 
 import hashlib
+import sys
+from pathlib import Path
 from types import SimpleNamespace as Obj
 
 import pytest
@@ -129,10 +131,58 @@ def test_drift_exposure_and_wrong_destination(tmp_path):
     assert api.writes == []
 
 
-def test_read_only_then_resume_only_after_private_restore(tmp_path, monkeypatch):
-    # Use a stand-in for the optional Hub SDK. No network access, even when installed.
-    import sys
+@pytest.mark.parametrize("side, allow_link", [("private", True), ("public", False)])
+def test_restore_keeps_verified_blobs_after_cache_closes(tmp_path, monkeypatch, side, allow_link):
+    content = b"synthetic dataset"
+    pins = {"a/file": hashlib.sha256(content).hexdigest()}
+    seen = []
 
+    def download(*, cache_dir, token, **kwargs):
+        assert token is (side == "private")
+        root = Path(cache_dir)
+        assert not list(root.iterdir())
+        blob = root / "blob"
+        blob.write_bytes(content)
+        seen.append((root, blob.stat().st_ino))
+        snapshot = root / "snapshot"
+        (snapshot / "a").mkdir(parents=True)
+        (snapshot / "a/file").symlink_to(blob)
+        return snapshot
+
+    def unavailable(*args):
+        raise OSError("No hard links")
+
+    monkeypatch.setitem(sys.modules, "huggingface_hub", Obj(snapshot_download=download))
+    if not allow_link:
+        monkeypatch.setattr(Path, "hardlink_to", unavailable)
+    dest = tmp_path / side
+    hub.restore(side, "v1.3.0", pins, dest)
+    file = dest / "a/file"
+    assert not seen[0][0].exists() and not file.is_symlink()
+    assert file.read_bytes() == content
+    if allow_link:
+        assert file.stat().st_ino == seen[0][1]
+    with pytest.raises(FileExistsError):
+        hub.restore(side, "v1.3.0", pins, dest)
+    with pytest.raises(ValueError, match="Unverified restored"):
+        hub.restore(side, "v1.3.0", {"a/file": "bad"}, tmp_path / "bad")
+
+
+def test_restore_rejects_reused_local_files(tmp_path, monkeypatch):
+    existing = tmp_path / "local"
+    existing.write_bytes(b"already here")
+
+    def download(*, cache_dir, **kwargs):
+        snapshot = Path(cache_dir)
+        (snapshot / "file").symlink_to(existing)
+        return snapshot
+
+    monkeypatch.setitem(sys.modules, "huggingface_hub", Obj(snapshot_download=download))
+    with pytest.raises(ValueError, match="outside fresh cache"):
+        hub.restore("public", "v1.3.0", {"file": digest(existing)}, tmp_path / "restored")
+
+
+def test_read_only_then_resume_only_after_private_restore(tmp_path, monkeypatch):
     import score2abc.songbook as source
     from scripts import songbook
 

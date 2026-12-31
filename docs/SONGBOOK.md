@@ -247,6 +247,11 @@ uses the expected parent commit, never moves a tag and verifies that anonymous
 access to the private dataset fails. Each tag is restored in fresh storage,
 checked file by file and tested with the website. Public reads are signed out.
 
+Each restore uses a separate, empty download cache beside its destination.
+On filesystems that support hard links the verified files share space with
+the temporary cache until it closes. Otherwise the tool copies the files
+and needs room for a second copy of that dataset during verification.
+
 Two remote commits cannot be atomic. The command saves a commit receipt for
 each side in `release-v<version>/`. After an interruption, inspect the receipts
 and rerun the read-only check before resuming the same approved build. If

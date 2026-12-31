@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import tempfile
 from functools import cache
 from pathlib import Path
@@ -189,7 +190,7 @@ def restore(side, tag, files, destination):
     from huggingface_hub import snapshot_download
 
     # Use an empty cache so a previous signed-in download cannot satisfy the public check.
-    with tempfile.TemporaryDirectory() as cache:
+    with tempfile.TemporaryDirectory(dir=destination.parent) as cache:
         snapshot = Path(
             snapshot_download(
                 repo_id=repositories()[side],
@@ -202,11 +203,20 @@ def restore(side, tag, files, destination):
                 max_workers=4,
             )
         )
+        cache_root = Path(cache).resolve()
         for name, sha in files.items():
+            source = (snapshot / name).resolve(strict=True)
+            if not source.is_relative_to(cache_root) or not source.is_file():
+                raise ValueError(f"Restored {side} file outside fresh cache: {name}")
             target = destination / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open("xb") as f:
-                f.write((snapshot / name).read_bytes())
+            # Hub snapshots link to blobs. Keep the freshly downloaded bytes after
+            # the cache closes without needing room for a second full dataset.
+            try:
+                target.hardlink_to(source)
+            except OSError:
+                with target.open("xb") as dst, source.open("rb") as src:
+                    shutil.copyfileobj(src, dst)
             if digest(target) != sha:
                 raise ValueError(f"Unverified restored {side} file {name}")
 
