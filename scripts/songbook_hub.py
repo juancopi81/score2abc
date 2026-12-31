@@ -22,7 +22,10 @@ HUB_CONFIG = Path(__file__).resolve().parents[1] / "out/songbook/hub.json"
 @cache
 def repositories():
     """Pin the private destination independently of the release receipt for this process."""
-    config = read_json(asset(HUB_CONFIG.parent, HUB_CONFIG.name))
+    return repository_names(read_json(asset(HUB_CONFIG.parent, HUB_CONFIG.name)))
+
+
+def repository_names(config):
     private = config.get("private") if isinstance(config, dict) else None
     if (
         not isinstance(private, str)
@@ -44,7 +47,7 @@ def version(tag):
     return tuple(map(int, tag[1:].split(".")))
 
 
-def validate_receipt(receipt, root):
+def validate_receipt(receipt, root, *, restored_config=None):
     """Bind the last operator-selected receipt to its local approved inventory."""
     tag = receipt["tag"]
     version(tag)
@@ -53,7 +56,8 @@ def validate_receipt(receipt, root):
     if read_json(asset(root, "approval.json")) != {"reviewed": receipt["build"]}:
         raise ValueError("Prior release lacks approval")
     build = read_json(root / "build.json")
-    for side, repo in repositories().items():
+    repos = repositories() if restored_config is None else repository_names(restored_config)
+    for side, repo in repos.items():
         info = receipt[side]
         files = pins(build, side)
         if (

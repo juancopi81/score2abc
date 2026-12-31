@@ -37,6 +37,10 @@ their own runs.
   download as the master. Require the same approved build and version for
   both destinations. Use the paired release command in the guide. Stop
   on remote drift. Keep the site pinned until both restores pass.
+- At release closeout follow [private recovery](docs/RECOVERY.md). Inventory
+  the active master and its pinned source files, including earlier releases.
+  Keep approved snapshots separate from temporary restores. Test recovery
+  against the website before retiring any authorized local copies.
 - Use [score intake](docs/SCORE_INTAKE.md) for incoming piano sources.
   Preserve all sealed editions, earlier review sessions, desk saves, original
   sources, backups and frozen evaluations. A working desk can be older than
